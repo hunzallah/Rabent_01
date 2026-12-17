@@ -2,6 +2,7 @@
 @attribute [Authorize]
 @layout CustomerLayout
 @inject IApiClient Api
+@inject ApiOptions Options
 @inject IAuthState AuthState
 
 <PageTitle>Order details | RABBENT</PageTitle>
@@ -11,7 +12,7 @@ else if (_error is not null) { <ErrorMessage Title="Order unavailable" Message="
 else if (_order is not null)
 {
     <div class="rb-page-header"><div><p class="rb-eyebrow">Thank you for choosing RABBENT</p><h1>Order placed</h1><p>Order @_order.OrderNumber · @_order.CreatedAt.ToLocalTime().ToString("dd MMM yyyy")</p></div><span class="rb-badge">@_order.Status</span></div>
-    <div class="rb-commerce-layout"><section class="rb-card"><h2>Pieces in your order</h2>@foreach (var item in _order.Items) { <div class="rb-order-line"><div><strong>@item.ProductName</strong><p>@item.Size · @item.Color · Qty @item.Quantity</p></div><strong>Rs @item.LineTotal.ToString("N0")</strong></div> }<h2>Delivering to</h2><p>@_order.ShippingFullName · @_order.ShippingPhone</p><p>@_order.ShippingAddressLine1 @_order.ShippingAddressLine2<br />@_order.ShippingCity, @_order.ShippingCountry</p><h2>Payment</h2><p>@_order.PaymentMethod · <strong id="payment-status">@PaymentDisplay.Label(_order.PaymentStatus)</strong></p>@if (!string.IsNullOrWhiteSpace(_order.PaymentReference)) { <p>Reference: @_order.PaymentReference</p> }
+    <div class="rb-commerce-layout"><section class="rb-card"><h2>Pieces in your order</h2>@foreach (var item in _order.Items) { <div class="rb-order-line"><img class="rb-order-line__image" src="@Options.ImageUrl(item.ImageUrl)" alt="" /><div><strong>@item.ProductName</strong><p>@item.Size · @item.Color · Qty @item.Quantity</p></div><strong>Rs @item.LineTotal.ToString("N0")</strong></div> }<h2>Delivering to</h2><p>@_order.ShippingFullName · @_order.ShippingPhone</p><p>@_order.ShippingAddressLine1 @_order.ShippingAddressLine2<br />@_order.ShippingCity, @_order.ShippingCountry</p>@if (_order.DeliveryLocationName is not null) { <p>Delivery area: @_order.DeliveryLocationName</p> }@if (_order.Latitude.HasValue) { <p class="rb-text-muted">Map pin saved: @_order.Latitude.Value.ToString("F5"), @_order.Longitude?.ToString("F5")</p> }<h2>Payment</h2><p>@_order.PaymentMethod · <strong id="payment-status">@PaymentDisplay.Label(_order.PaymentStatus)</strong></p>@if (!string.IsNullOrWhiteSpace(_order.PaymentReference)) { <p>Reference: @_order.PaymentReference</p> }
         @if (_order.Status == "Cancelled") { }
         else if (_order.PaymentStatus == "AwaitingReceipt") { <ErrorMessage Title="@(Upload == "failed" ? "Your order is saved, but the receipt was not received" : "We have not received your receipt yet")" Message="Submit it below so we can confirm your payment." /> }
         else if (_order.PaymentStatus == "AwaitingVerification") { <p class="rb-feedback" role="status">We received your receipt and will check it soon. Your payment is not confirmed yet.</p> }
@@ -23,7 +24,7 @@ else if (_order is not null)
         <button class="rb-btn rb-btn--danger" @onclick="CancelAsync" disabled="@_cancelling">@(_cancelling ? "Cancelling…" : "Cancel order")</button>
         @if (_cancelNotice is not null) { <p class="rb-feedback" role="status">@_cancelNotice</p> }
     }
-    <a class="rb-btn rb-btn--primary" href="/orders">View all orders</a>
+    <div class="rb-dialog__actions"><WhatsAppSupport OrderNumber="@_order.OrderNumber" /><a class="rb-btn rb-btn--primary" href="/orders">View all orders</a></div>
 }
 @code {
     [Parameter] public int Id { get; set; }

@@ -62,19 +62,19 @@
 
                         <div class="mt-3">
                             <div class="d-flex align-items-center justify-content-between mb-2">
-                                <label class="form-label mb-0">Pin your location on the map</label>
+                                <label class="form-label mb-0">Pin your location on the map (optional)</label>
                                 <button type="button" class="btn btn-sm btn-ghost" id="locateBtn"><i class="bi bi-crosshair me-1"></i>Use my location</button>
                             </div>
-                            <div class="map-shell">
-                                <div id="checkoutMap"></div>
-                                <div class="map-placeholder" id="mapPlaceholder">
-                                    <i class="bi bi-geo-alt" style="font-size:1.6rem"></i>
-                                    <span class="mt-2">Map preview &mdash; add a Google Maps API key in appsettings to enable location selection.</span>
-                                </div>
+                            <div class="coupon-row mb-2" id="mapSearchRow" hidden>
+                                <input class="form-control" id="mapSearch" maxlength="200" placeholder="Search for an address or place" aria-label="Search the map" />
+                                <button type="button" class="btn btn-outline-ink" id="mapSearchBtn">Search</button>
                             </div>
+                            <div id="mapResults"></div>
+                            <div class="map-shell" id="mapShell" hidden><div id="checkoutMap"></div></div>
                             <input type="hidden" id="newLatitude" />
                             <input type="hidden" id="newLongitude" />
-                            <p class="text-xs text-muted-soft mt-2 mb-0" id="mapCoords">No location selected.</p>
+                            <p class="text-xs text-muted-soft mt-2 mb-0" id="mapCoords"><span id="mapSelected">No location selected.</span> <button type="button" class="btn btn-link btn-sm p-0" id="clearPinBtn" hidden>Remove pin</button></p>
+                            <p class="text-xs text-muted-soft mb-0" id="mapMessage" role="status"></p>
                         </div>
 
                         <div class="form-check mt-3">
@@ -86,11 +86,11 @@
 
                 <div class="checkout-section">
                     <h3><span class="step-num">2</span> Delivery method</h3>
-                    <label class="form-label" for="deliveryLocation">Delivery city</label>
+                    <label class="form-label" for="deliveryLocation">Delivery area</label>
                     <select class="form-select" id="deliveryLocation">
-                        <option value="">Select delivery city</option>
+                        <option value="">Select delivery area</option>
                     </select>
-                    <p class="text-xs text-muted-soft mt-2 mb-0" id="deliveryEstimate">Choose a city to see the delivery fee and estimated time.</p>
+                    <p class="text-xs text-muted-soft mt-2 mb-0" id="deliveryEstimate">Choose your delivery area to see the charge and estimated time.</p>
                 </div>
 
                 <div class="checkout-section">
@@ -147,16 +147,12 @@
 
 @section Scripts {
     <script>
-        var GOOGLE_MAPS_KEY = "@ViewBag.GoogleMapsKey";
         (function () {
             var cart = null;
             var addresses = [];
             var locations = [];
             var selectedAddressId = null;
             var selectedLocationId = localStorage.getItem("rabbent_location") || "";
-            var map = null;
-            var marker = null;
-            var geocoder = null;
             var paymentMethods = [];
             var selectedPaymentMethod = "COD";
             var quote = null;
@@ -197,7 +193,8 @@
                         wrap.querySelectorAll(".address-option").forEach(function (el) { el.classList.remove("active"); });
                         input.closest(".address-option").classList.add("active");
                         document.getElementById("newAddressFields").hidden = !useNewAddress();
-                        updateDeliveryEstimate();
+                        matchAreaToCity();
+                        ensureMap();
                         refreshQuote();
                     });
                 });
@@ -284,21 +281,22 @@
                 if (loc) {
                     hint.textContent = "Delivery to " + loc.name + " — " + Rab.money(loc.deliveryFee) + " · estimated " + loc.estimatedDeliveryDays + " day(s).";
                 } else {
-                    var address = selectedAddress();
-                    if (address) {
-                        var match = locations.find(function (l) {
-                            return l.city.toLowerCase() === (address.city || "").toLowerCase();
-                        });
-                        if (match) {
-                            selectedLocationId = String(match.id);
-                            document.getElementById("deliveryLocation").value = selectedLocationId;
-                            localStorage.setItem("rabbent_location", selectedLocationId);
-                            updateDeliveryEstimate();
-                            return;
-                        }
-                    }
-                    hint.textContent = "Choose a city to see the delivery fee and estimated time.";
+                    hint.textContent = "Choose your delivery area to see the charge and estimated time.";
                 }
+            }
+
+            // Keeps the chosen area in step with the address. Several areas in one city are left to the customer.
+            function matchAreaToCity() {
+                var address = selectedAddress();
+                var city = ((address ? address.city : document.getElementById("newCity").value) || "").trim().toLowerCase();
+                if (city) {
+                    var matches = locations.filter(function (l) { return l.city.trim().toLowerCase() === city; });
+                    if (!matches.some(function (l) { return String(l.id) === String(selectedLocationId); })) {
+                        selectedLocationId = matches.length === 1 ? String(matches[0].id) : "";
+                        document.getElementById("deliveryLocation").value = selectedLocationId;
+                    }
+                }
+                updateDeliveryEstimate();
             }
 
             function renderLines() {
@@ -317,7 +315,7 @@
 
             function recalc() {
                 document.getElementById("coSubtotal").textContent = Rab.money(quote ? quote.subtotal : (cart ? cart.subtotal : 0));
-                document.getElementById("coDelivery").textContent = quote ? (quote.deliveryFee ? Rab.money(quote.deliveryFee) : "Free") : "Calculated from your city";
+                document.getElementById("coDelivery").textContent = quote ? (quote.deliveryFee ? Rab.money(quote.deliveryFee) : "Free") : "Calculated from your area";
                 document.getElementById("coTotal").textContent = quote ? Rab.money(quote.totalAmount) : "-";
                 var discount = quote ? quote.discountAmount : 0;
                 document.getElementById("discountRow").hidden = discount <= 0;
@@ -350,7 +348,7 @@
                 recalc();
                 return quote;
             }
-            document.getElementById("newCity").addEventListener("change", refreshQuote);
+            document.getElementById("newCity").addEventListener("change", function () { matchAreaToCity(); refreshQuote(); });
 
             async function loadCart() {
                 try {
@@ -373,6 +371,8 @@
                     }
                     renderAddresses();
                 } catch (e) { addresses = []; renderAddresses(); }
+                matchAreaToCity();
+                ensureMap();
                 refreshQuote();
             }
 
@@ -380,8 +380,8 @@
                 var select = document.getElementById("deliveryLocation");
                 try {
                     locations = await Rab.api("/api/delivery-locations");
-                    select.innerHTML = '<option value="">Select delivery city</option>' + locations.map(function (l) {
-                        return '<option value="' + l.id + '">' + Rab.escapeHtml(l.name) + " · " + Rab.money(l.deliveryFee) + "</option>";
+                    select.innerHTML = '<option value="">Select delivery area</option>' + locations.map(function (l) {
+                        return '<option value="' + l.id + '">' + Rab.escapeHtml(l.city + " - " + l.name) + " · " + Rab.money(l.deliveryFee) + "</option>";
                     }).join("");
                     if (selectedLocationId && locations.some(function (l) { return String(l.id) === String(selectedLocationId); })) {
                         select.value = selectedLocationId;
@@ -396,6 +396,9 @@
                 selectedLocationId = e.target.value;
                 if (selectedLocationId) localStorage.setItem("rabbent_location", selectedLocationId);
                 else localStorage.removeItem("rabbent_location");
+                var area = locations.find(function (l) { return String(l.id) === selectedLocationId; });
+                var cityInput = document.getElementById("newCity");
+                if (area && useNewAddress() && !cityInput.value.trim()) cityInput.value = area.city;
                 updateDeliveryEstimate();
                 loadCart();
             });
@@ -431,78 +434,126 @@
                 }
             });
 
-            /* ---------- Google Maps ---------- */
-            window.initCheckoutMap = function () {
-                var el = document.getElementById("checkoutMap");
-                if (!el || !window.google) return;
-                document.getElementById("mapPlaceholder").style.display = "none";
-                map = new google.maps.Map(el, {
-                    center: { lat: 24.8607, lng: 67.0011 },
-                    zoom: 12,
-                    disableDefaultUI: true,
-                    zoomControl: true
-                });
-                geocoder = new google.maps.Geocoder();
-                map.addListener("click", function (e) {
-                    setMarker(e.latLng.lat(), e.latLng.lng());
-                    reverseGeocode(e.latLng.lat(), e.latLng.lng());
-                });
-            };
+            /* ---------- delivery map ---------- */
+            var mapModule = null;
+            var lookupAvailable = false;
+            var lookupVersion = 0;
+            var filledByMap = {};
 
-            function setMarker(lat, lng) {
-                document.getElementById("newLatitude").value = lat;
-                document.getElementById("newLongitude").value = lng;
-                document.getElementById("mapCoords").textContent = "Selected: " + lat.toFixed(5) + ", " + lng.toFixed(5);
-                if (!map || !window.google) return;
-                if (!marker) {
-                    marker = new google.maps.Marker({ map: map, position: { lat: lat, lng: lng }, draggable: true });
-                    marker.addListener("dragend", function (ev) {
-                        setMarker(ev.latLng.lat(), ev.latLng.lng());
-                        reverseGeocode(ev.latLng.lat(), ev.latLng.lng());
-                    });
-                } else {
-                    marker.setPosition({ lat: lat, lng: lng });
-                }
-                map.panTo({ lat: lat, lng: lng });
+            function loadMapModule() {
+                if (!mapModule) mapModule = import("/js/maps.js");
+                return mapModule;
             }
 
-            function reverseGeocode(lat, lng) {
-                if (!geocoder) return;
-                geocoder.geocode({ location: { lat: lat, lng: lng } }, function (results, status) {
-                    if (status !== "OK" || !results || !results[0]) return;
-                    var comps = results[0].address_components;
-                    function pick(type) {
-                        var c = comps.find(function (x) { return x.types.indexOf(type) >= 0; });
-                        return c ? c.long_name : "";
-                    }
-                    var line = (pick("street_number") + " " + pick("route")).trim();
-                    if (line && !document.getElementById("newAddressLine1").value) document.getElementById("newAddressLine1").value = line;
-                    if (!document.getElementById("newCity").value) document.getElementById("newCity").value = pick("locality") || pick("administrative_area_level_2");
-                    if (!document.getElementById("newState").value) document.getElementById("newState").value = pick("administrative_area_level_1");
-                    if (!document.getElementById("newPostalCode").value) document.getElementById("newPostalCode").value = pick("postal_code");
-                });
+            function showPin(lat, lng, address) {
+                var hasPin = lat != null && lng != null;
+                document.getElementById("newLatitude").value = hasPin ? lat : "";
+                document.getElementById("newLongitude").value = hasPin ? lng : "";
+                document.getElementById("mapSelected").textContent = hasPin
+                    ? "Selected location: " + (address || lat.toFixed(5) + ", " + lng.toFixed(5))
+                    : "No location selected.";
+                document.getElementById("clearPinBtn").hidden = !hasPin;
             }
 
-            document.getElementById("locateBtn").addEventListener("click", function () {
-                if (!navigator.geolocation) {
-                    Rab.toast("Location is not available in this browser.", "error");
+            // Never replaces what the customer typed: only empty fields and earlier map suggestions change.
+            function fillFromMap(id, value) {
+                var input = document.getElementById(id);
+                if (!value || (input.value.trim() && input.value !== filledByMap[id])) return;
+                input.value = filledByMap[id] = value;
+            }
+
+            function usePlace(place) {
+                showPin(place.latitude, place.longitude, place.formatted);
+                fillFromMap("newAddressLine1", place.addressLine1);
+                fillFromMap("newCity", place.city);
+                fillFromMap("newState", place.state);
+                fillFromMap("newPostalCode", place.postalCode);
+                document.getElementById("mapMessage").textContent = "Check the address and correct it if needed.";
+                matchAreaToCity();
+                refreshQuote();
+            }
+
+            async function pin(lat, lng) {
+                var version = ++lookupVersion;
+                var message = document.getElementById("mapMessage");
+                showPin(lat, lng);
+                message.textContent = "Location pinned. Complete the address above.";
+                if (!lookupAvailable) return;
+                try {
+                    var place = await Rab.api("/api/store/geocode/reverse?latitude=" + lat + "&longitude=" + lng);
+                    if (version !== lookupVersion || !place) return;
+                    usePlace(Object.assign({}, place, { latitude: lat, longitude: lng }));
+                } catch (e) { if (version === lookupVersion) message.textContent = "Location pinned. " + e.message; }
+            }
+
+            async function startMap() {
+                var settings = (await Rab.storeSettings()).map;
+                var message = document.getElementById("mapMessage");
+                lookupAvailable = settings.addressLookupEnabled;
+                document.getElementById("mapSearchRow").hidden = !lookupAvailable;
+                if (!settings.isEnabled) {
+                    message.textContent = "The map is not available. Type your address; everything else works as usual.";
                     return;
                 }
-                navigator.geolocation.getCurrentPosition(function (pos) {
-                    setMarker(pos.coords.latitude, pos.coords.longitude);
-                    reverseGeocode(pos.coords.latitude, pos.coords.longitude);
-                }, function () {
-                    Rab.toast("Unable to retrieve your location.", "error");
-                });
+                document.getElementById("mapShell").hidden = false;
+                function failed() { message.textContent = "The map could not be loaded. Type your address; everything else works as usual."; }
+                message.textContent = "Click the map or drag the marker. You can always edit the address yourself.";
+                try {
+                    await (await loadMapModule()).initialize("checkoutMap", settings, {
+                        invokeMethodAsync: async function (name, lat, lng) { if (name === "OnMapPinned") pin(lat, lng); else failed(); }
+                    });
+                } catch (e) { failed(); }
+            }
+
+            // The map needs a visible container, so it starts the first time the new address form is shown.
+            var mapStarted = false;
+            function ensureMap() {
+                if (mapStarted || !useNewAddress()) return;
+                mapStarted = true;
+                startMap();
+            }
+
+            document.getElementById("locateBtn").addEventListener("click", async function () {
+                var point = null;
+                try { point = await (await loadMapModule()).locate(); } catch (e) { /* handled below */ }
+                if (point) pin(point[0], point[1]);
+                else Rab.toast("Your location is not available. Use the map or type your address.", "error");
             });
 
-            if (GOOGLE_MAPS_KEY) {
-                var s = document.createElement("script");
-                s.src = "https://maps.googleapis.com/maps/api/js?key=" + encodeURIComponent(GOOGLE_MAPS_KEY) + "&callback=initCheckoutMap";
-                s.async = true;
-                s.onerror = function () { /* keep placeholder */ };
-                document.head.appendChild(s);
+            document.getElementById("clearPinBtn").addEventListener("click", async function () {
+                lookupVersion++;
+                showPin(null, null);
+                (await loadMapModule()).clearPin();
+            });
+
+            async function searchMap() {
+                var text = document.getElementById("mapSearch").value.trim();
+                var wrap = document.getElementById("mapResults");
+                var message = document.getElementById("mapMessage");
+                wrap.innerHTML = "";
+                if (text.length < 3) { message.textContent = "Type at least 3 letters to search."; return; }
+                try {
+                    var places = await Rab.api("/api/store/geocode/search?text=" + encodeURIComponent(text));
+                    message.textContent = places.length ? "Choose the matching place." : "Nothing was found. Try another search or type your address.";
+                    places.forEach(function (place) {
+                        var button = document.createElement("button");
+                        button.type = "button";
+                        button.className = "btn btn-link btn-sm d-block text-start";
+                        button.textContent = place.formatted;
+                        button.addEventListener("click", async function () {
+                            lookupVersion++;
+                            wrap.innerHTML = "";
+                            usePlace(place);
+                            (await loadMapModule()).place(place.latitude, place.longitude, true);
+                        });
+                        wrap.appendChild(button);
+                    });
+                } catch (e) { message.textContent = e.message; }
             }
+            document.getElementById("mapSearchBtn").addEventListener("click", searchMap);
+            document.getElementById("mapSearch").addEventListener("keydown", function (e) {
+                if (e.key === "Enter") { e.preventDefault(); searchMap(); }
+            });
 
             /* ---------- place order ---------- */
             document.getElementById("placeOrderBtn").addEventListener("click", async function () {

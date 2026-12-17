@@ -1,0 +1,130 @@
+@inject IApiClient Api
+@inject ApiOptions Options
+@inject IJSRuntime JS
+
+<fieldset class="rb-image-manager">
+    <legend>Product images</legend>
+    <p class="rb-text-muted">JPG, PNG or WEBP, up to 5 MB each and 10 per product. New pictures are uploaded when you save.</p>
+    <div class="rb-image-grid">
+        @foreach (var image in Images)
+        {
+            var replacement = _replacements.GetValueOrDefault(image.Id);
+            <figure class="rb-image-tile" @key="image.Id">
+                <img src="@(replacement?.PreviewUrl ?? Options.ImageUrl(image.Url))" alt="" />
+                @if (image.IsPrimary) { <span class="rb-badge">Main</span> }
+                @if (replacement is not null) { <span class="rb-badge rb-badge--success">Replaces on save</span> }
+                <figcaption>
+                    @if (!image.IsPrimary) { <button type="button" class="rb-text-button" disabled="@_busy" @onclick="() => MakeMainAsync(image)">Make main</button> }
+                    <label class="rb-text-button">Replace<InputFile id="@($"replace-{image.Id}")" class="rb-visually-hidden" accept="@Accept" OnChange="e => ReplaceAsync(image, e)" /></label>
+                    @if (replacement is not null) { <button type="button" class="rb-text-button" @onclick="() => _replacements.Remove(image.Id)">Keep old</button> }
+                    <button type="button" class="rb-text-button" disabled="@_busy" @onclick="() => DeleteAsync(image)">Delete</button>
+                </figcaption>
+            </figure>
+        }
+        @foreach (var file in _added)
+        {
+            <figure class="rb-image-tile" @key="file"><img src="@file.PreviewUrl" alt="" /><span class="rb-badge rb-badge--success">New</span><figcaption><button type="button" class="rb-text-button" @onclick="() => _added.Remove(file)">Remove</button></figcaption></figure>
+        }
+    </div>
+    <div class="rb-field"><label for="product-images">Add images from this computer</label><InputFile id="product-images" multiple accept="@Accept" OnChange="AddAsync" disabled="@_busy" /></div>
+    @if (_notice is not null) { <p class="rb-feedback" role="status">@_notice</p> }
+</fieldset>
+
+@code {
+    private const string Accept = ".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp";
+    private const long MaxBytes = 5 * 1024 * 1024;
+    private const int MaxImages = 10;
+
+    /// <summary>Null while the product does not exist yet.</summary>
+    [Parameter] public int? ProductId { get; set; }
+    [Parameter] public List<ProductPicture> Images { get; set; } = [];
+    [Parameter] public EventCallback<List<ProductPicture>> OnChanged { get; set; }
+
+    private readonly List<SelectedFile> _added = [];
+    private readonly Dictionary<int, SelectedFile> _replacements = [];
+    private bool _busy;
+    private string? _notice;
+
+    private sealed record SelectedFile(string Name, string Type, byte[] Content, string? PreviewUrl);
+
+    /// <summary>Sends the selected files. Anything that fails stays selected so it can be tried again.</summary>
+    public async Task UploadAsync(int productId)
+    {
+        foreach (var (imageId, file) in _replacements.ToList())
+        {
+            using var content = new MultipartFormDataContent { { Part(file), "file", file.Name } };
+            await ApplyAsync(await Api.PutMultipartAsync<List<ProductPicture>>($"api/products/{productId}/images/{imageId}", content));
+            _replacements.Remove(imageId);
+        }
+
+        if (_added.Count == 0) return;
+        using var form = new MultipartFormDataContent();
+        foreach (var file in _added) form.Add(Part(file), "files", file.Name);
+        await ApplyAsync(await Api.PostMultipartAsync<List<ProductPicture>>($"api/products/{productId}/images", form));
+        _added.Clear();
+    }
+
+    private async Task AddAsync(InputFileChangeEventArgs e)
+    {
+        if (Images.Count + _added.Count + e.FileCount > MaxImages) { _notice = $"A product can have at most {MaxImages} images."; return; }
+        _added.AddRange(await ReadAsync("product-images", e.GetMultipleFiles(MaxImages)));
+    }
+
+    private async Task ReplaceAsync(ProductPicture image, InputFileChangeEventArgs e)
+    {
+        if ((await ReadAsync($"replace-{image.Id}", [e.File])).FirstOrDefault() is { } file) _replacements[image.Id] = file;
+    }
+
+    private async Task<List<SelectedFile>> ReadAsync(string inputId, IReadOnlyList<IBrowserFile> files)
+    {
+        _busy = true; _notice = null;
+        var read = new List<SelectedFile>();
+        try
+        {
+            var previews = await JS.InvokeAsync<string[]>("rabbent.previewFiles", inputId);
+            for (var i = 0; i < files.Count; i++)
+            {
+                var file = files[i];
+                if (Path.GetExtension(file.Name).ToLowerInvariant() is not (".jpg" or ".jpeg" or ".png" or ".webp")) { _notice = $"{file.Name} is not a JPG, PNG or WEBP image."; continue; }
+                if (file.Size is 0 or > MaxBytes) { _notice = $"{file.Name} is empty or larger than 5 MB."; continue; }
+                await using var stream = file.OpenReadStream(MaxBytes);
+                using var content = new MemoryStream();
+                await stream.CopyToAsync(content);
+                read.Add(new SelectedFile(file.Name, file.ContentType, content.ToArray(), previews.ElementAtOrDefault(i)));
+            }
+        }
+        catch (Exception ex) when (ex is IOException or JSException) { _notice = "The file could not be read. Please choose it again."; }
+        finally { _busy = false; }
+        return read;
+    }
+
+    private Task MakeMainAsync(ProductPicture image) => RunAsync(() => Api.PutAsync<object, List<ProductPicture>>($"api/products/{ProductId}/images/{image.Id}/primary", new { }));
+
+    private async Task DeleteAsync(ProductPicture image)
+    {
+        if (!await JS.InvokeAsync<bool>("confirm", "Delete this image? This cannot be undone.")) return;
+        _replacements.Remove(image.Id);
+        await RunAsync(() => Api.DeleteAsync<List<ProductPicture>>($"api/products/{ProductId}/images/{image.Id}"));
+    }
+
+    private async Task RunAsync(Func<Task<List<ProductPicture>?>> action)
+    {
+        _busy = true; _notice = null;
+        try { await ApplyAsync(await action()); }
+        catch (Exception ex) { _notice = ex is ApiException ? ex.Message : "The images could not be changed."; }
+        finally { _busy = false; }
+    }
+
+    private async Task ApplyAsync(List<ProductPicture>? images)
+    {
+        Images = images ?? [];
+        await OnChanged.InvokeAsync(Images);
+    }
+
+    private static ByteArrayContent Part(SelectedFile file)
+    {
+        var part = new ByteArrayContent(file.Content);
+        if (System.Net.Http.Headers.MediaTypeHeaderValue.TryParse(file.Type, out var type)) part.Headers.ContentType = type;
+        return part;
+    }
+}

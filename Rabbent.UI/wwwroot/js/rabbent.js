@@ -33,6 +33,12 @@
         return new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
     };
 
+    // Local previews of the files just chosen in a file input; nothing is uploaded here.
+    rabbent.previewFiles = function (inputId) {
+        const input = document.getElementById(inputId);
+        return input ? Array.from(input.files, function (file) { return URL.createObjectURL(file); }) : [];
+    };
+
     rabbent.openReceipt = function (base64, contentType, fileName, preview) {
         const binary = atob(base64);
         const bytes = new Uint8Array(binary.length);

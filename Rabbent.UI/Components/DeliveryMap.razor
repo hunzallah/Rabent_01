@@ -1,0 +1,144 @@
+@implements IAsyncDisposable
+@inject IApiClient Api
+@inject IJSRuntime JS
+@inject StoreSettingsProvider Store
+
+<div class="rb-map-tools"><span>Pin your delivery location <span class="rb-text-muted">(optional)</span></span><button type="button" class="rb-btn rb-btn--ghost rb-btn--small" @onclick="UseMyLocationAsync" disabled="@_busy">@(_busy ? "Finding location..." : "Use my location")</button></div>
+@if (_settings is { AddressLookupEnabled: true })
+{
+    <div class="rb-coupon-row"><input class="rb-input" placeholder="Search for an address or place" aria-label="Search the map" maxlength="200" value="@_search" @oninput="e => _search = e.Value?.ToString()" /><button type="button" class="rb-btn rb-btn--ghost rb-btn--small" @onclick="SearchAsync" disabled="@_busy">Search</button></div>
+    @foreach (var result in _results)
+    {
+        <button type="button" class="rb-text-button rb-map-result" @onclick="() => ChooseAsync(result)">@result.Formatted</button>
+    }
+}
+<div id="@_elementId" class="rb-delivery-map" hidden="@(!_showMap)" role="application" aria-label="Map for choosing the delivery location"></div>
+@if (Latitude.HasValue && Longitude.HasValue)
+{
+    <p class="rb-map-selection"><strong>Selected location:</strong> <span id="map-selected-address">@(_place?.Formatted is { Length: > 0 } text ? text : $"{Latitude:F5}, {Longitude:F5}")</span> <button type="button" class="rb-text-button" @onclick="RemoveAsync">Remove pin</button></p>
+}
+<p class="rb-text-muted" role="status">@_message</p>
+
+@code {
+    [Parameter] public double? Latitude { get; set; }
+    [Parameter] public double? Longitude { get; set; }
+    [Parameter] public EventCallback<DeliveryPin> OnChanged { get; set; }
+
+    private readonly string _elementId = $"rabbent-map-{Guid.NewGuid():N}";
+    private MapSettings? _settings;
+    private IJSObjectReference? _module;
+    private DotNetObjectReference<DeliveryMap>? _self;
+    private GeocodedPlace? _place;
+    private List<GeocodedPlace> _results = [];
+    private string? _search;
+    private string? _message;
+    private bool _showMap;
+    private bool _busy;
+    private int _lookup;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        _settings = (await Store.GetAsync()).Map;
+        _showMap = _settings.IsEnabled;
+        _message = _showMap ? "Click the map or drag the marker. You can always edit the address yourself." : "The map is not available. Type your address; everything else works as usual.";
+        StateHasChanged();
+        if (!_showMap) return;
+        await Task.Yield(); // Let the now visible container render before Leaflet measures it.
+        try
+        {
+            _self = DotNetObjectReference.Create(this);
+            await (await ModuleAsync()).InvokeAsync<bool>("initialize", _elementId, _settings, _self, Latitude, Longitude);
+        }
+        catch (JSException) { await OnMapFailed(); }
+        catch (JSDisconnectedException) { }
+    }
+
+    [JSInvokable]
+    public Task OnMapPinned(double latitude, double longitude) => InvokeAsync(() => PinAsync(latitude, longitude));
+
+    [JSInvokable]
+    public Task OnMapFailed() => InvokeAsync(() =>
+    {
+        _message = "The map could not be loaded. Type your address; everything else works as usual.";
+        StateHasChanged();
+    });
+
+    private async Task PinAsync(double latitude, double longitude)
+    {
+        var lookup = ++_lookup;
+        _place = null;
+        await OnChanged.InvokeAsync(new DeliveryPin(latitude, longitude, null));
+        if (_settings is not { AddressLookupEnabled: true }) { _message = "Location pinned. Complete the address above."; return; }
+        try
+        {
+            var place = await Api.GetAsync<GeocodedPlace>(FormattableString.Invariant($"api/store/geocode/reverse?latitude={latitude}&longitude={longitude}"));
+            if (lookup != _lookup) return; // The marker has moved again.
+            _place = place;
+            _message = place is null ? "Location pinned. No address was found there, so complete it yourself." : "Location pinned. Check the address and correct it if needed.";
+            if (place is not null) await OnChanged.InvokeAsync(new DeliveryPin(latitude, longitude, place));
+        }
+        catch (Exception ex) { _message = $"Location pinned. {(ex is ApiException ? ex.Message : "Enter the address manually.")}"; }
+        StateHasChanged();
+    }
+
+    private async Task UseMyLocationAsync()
+    {
+        _busy = true;
+        try
+        {
+            var point = await (await ModuleAsync()).InvokeAsync<double[]?>("locate");
+            if (point is { Length: 2 }) await PinAsync(point[0], point[1]);
+            else _message = "Your location is not available. Use the map or type your address.";
+        }
+        catch (JSException) { _message = "Your location is not available. Type your address."; }
+        finally { _busy = false; }
+    }
+
+    private async Task SearchAsync()
+    {
+        _results = [];
+        if (_search?.Trim() is not { Length: >= 3 } text) { _message = "Type at least 3 letters to search."; return; }
+        _busy = true;
+        try
+        {
+            _results = await Api.GetAsync<List<GeocodedPlace>>($"api/store/geocode/search?text={Uri.EscapeDataString(text)}") ?? [];
+            _message = _results.Count == 0 ? "Nothing was found. Try another search or type your address." : "Choose the matching place.";
+        }
+        catch (Exception ex) { _message = ex is ApiException ? ex.Message : "Search is not available. Type your address."; }
+        finally { _busy = false; }
+    }
+
+    private async Task ChooseAsync(GeocodedPlace place)
+    {
+        _lookup++;
+        _results = [];
+        _place = place;
+        _message = "Location pinned. Check the address and correct it if needed.";
+        if (_showMap) await (await ModuleAsync()).InvokeVoidAsync("place", place.Latitude, place.Longitude, true);
+        await OnChanged.InvokeAsync(new DeliveryPin(place.Latitude, place.Longitude, place));
+    }
+
+    private async Task RemoveAsync()
+    {
+        _lookup++;
+        _place = null;
+        _message = "The pin was removed.";
+        if (_module is not null) await _module.InvokeVoidAsync("clearPin");
+        await OnChanged.InvokeAsync(new DeliveryPin(null, null, null));
+    }
+
+    private async Task<IJSObjectReference> ModuleAsync() =>
+        _module ??= await JS.InvokeAsync<IJSObjectReference>("import", "./_content/Rabbent.UI/js/maps.js");
+
+    public async ValueTask DisposeAsync()
+    {
+        if (_module is not null)
+        {
+            try { await _module.InvokeVoidAsync("disposeMap"); await _module.DisposeAsync(); }
+            catch (JSDisconnectedException) { }
+            catch (JSException) { }
+        }
+        _self?.Dispose();
+    }
+}

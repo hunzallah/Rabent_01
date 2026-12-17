@@ -137,7 +137,7 @@
                             </div>
                             <div class="mb-3">
                                 <label class="form-label" for="newPassword">New password</label>
-                                <input class="form-control" type="password" id="newPassword" minlength="6" maxlength="100" required />
+                                <input class="form-control" type="password" id="newPassword" minlength="8" maxlength="100" required />
                             </div>
                             <button class="btn btn-ink" type="submit" id="passwordSaveBtn">Update password</button>
                         </form>
@@ -310,7 +310,7 @@
                     body.innerHTML =
                         '<div class="d-flex justify-content-between mb-3"><strong>' + Rab.escapeHtml(order.orderNumber) + "</strong>" + Rab.statusPill(order.status) + "</div>" +
                         '<div class="mb-3">' + (order.items || []).map(function (i) {
-                            return '<div class="order-line"><span>' + Rab.escapeHtml(i.productName) +
+                            return '<div class="order-line">' + Rab.lineImage(i) + '<span>' + Rab.escapeHtml(i.productName) +
                                 ' <span class="text-muted-soft">' + Rab.escapeHtml(i.size) + "/" + Rab.escapeHtml(i.color) + " × " + i.quantity + "</span></span><strong>" + Rab.money(i.lineTotal) + "</strong></div>";
                         }).join("") + "</div>" +
                         '<div class="summary-row"><span>Subtotal</span><span>' + Rab.money(order.subtotal) + "</span></div>" +

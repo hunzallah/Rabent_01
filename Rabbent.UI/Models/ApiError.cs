@@ -7,6 +7,9 @@ public sealed class ApiError
     public string? Message { get; set; }
 
     public string? TraceId { get; set; }
+
+    /// <summary>Field errors from the API's built-in request validation, which has no message of its own.</summary>
+    public Dictionary<string, string[]>? Errors { get; set; }
 }
 
 public sealed class ApiException : Exception

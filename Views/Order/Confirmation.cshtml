@@ -71,6 +71,7 @@
                     <div class="summary-row"><span>Delivery</span><span id="orderDelivery">Rs 0</span></div>
                     <div class="summary-row" id="orderDiscountRow" hidden><span>Discount</span><span class="text-success-soft" id="orderDiscount">- Rs 0</span></div>
                     <div class="summary-row total"><span>Total</span><span id="orderTotal">Rs 0</span></div>
+                    <a class="btn btn-outline-ink w-100 mt-3" id="orderWhatsApp" target="_blank" rel="noopener noreferrer" hidden><i class="bi bi-whatsapp me-2"></i>Ask about this order on WhatsApp</a>
                     <a class="btn btn-ink w-100 mt-3" href="/shop">Continue shopping</a>
                     <a class="btn btn-outline-ink w-100 mt-2" href="/profile#orders">View my orders</a>
                 </div>
@@ -162,6 +163,11 @@
             Rab.api("/api/orders/" + ORDER_ID)
                 .then(function (order) {
                     currentOrder = order;
+                    Rab.storeSettings().then(function (settings) {
+                        var link = document.getElementById("orderWhatsApp");
+                        var url = Rab.whatsAppUrl(settings.whatsApp, order.orderNumber);
+                        if (url) { link.href = url; link.hidden = false; }
+                    });
                     document.getElementById("confirmationWrap").hidden = false;
                     document.getElementById("orderStatus").innerHTML = Rab.statusPill(order.status);
                     document.getElementById("orderNumber").textContent = order.orderNumber;
@@ -186,7 +192,7 @@
                         document.getElementById("orderDiscount").textContent = "- " + Rab.money(order.discountAmount) + (order.couponCode ? " (" + order.couponCode + ")" : "");
                     }
                     document.getElementById("orderItems").innerHTML = (order.items || []).map(function (i) {
-                        return '<div class="order-line"><span>' + Rab.escapeHtml(i.productName) +
+                        return '<div class="order-line">' + Rab.lineImage(i) + '<span>' + Rab.escapeHtml(i.productName) +
                             ' <span class="text-muted-soft">' + Rab.escapeHtml(i.size) + " / " + Rab.escapeHtml(i.color) + " × " + i.quantity + "</span></span>" +
                             "<strong>" + Rab.money(i.lineTotal) + "</strong></div>";
                     }).join("");
@@ -197,7 +203,8 @@
                         (order.shippingAddressLine2 ? ", " + Rab.escapeHtml(order.shippingAddressLine2) : "") + "<br>" +
                         Rab.escapeHtml(order.shippingCity) + (order.shippingState ? ", " + Rab.escapeHtml(order.shippingState) : "") +
                         (order.shippingPostalCode ? " " + Rab.escapeHtml(order.shippingPostalCode) : "") + "<br>" +
-                        Rab.escapeHtml(order.shippingCountry) + "</span>";
+                        Rab.escapeHtml(order.shippingCountry) +
+                        (order.latitude != null && order.longitude != null ? "<br>Map pin saved: " + order.latitude.toFixed(5) + ", " + order.longitude.toFixed(5) : "") + "</span>";
                 })
                 .catch(function (e) {
                     document.getElementById("confirmationError").innerHTML =

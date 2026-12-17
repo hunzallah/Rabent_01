@@ -38,7 +38,7 @@
             }</div>
         }
         <EditForm Model="_newAddress" OnValidSubmit="AddAddressAsync" class="rb-card rb-form rb-address-form">
-            <h3>@(_editingAddressId.HasValue ? "Edit address" : "Add an address")</h3><div class="rb-form rb-form--two-col"><div class="rb-field"><label>Label</label><InputText class="rb-input" @bind-Value="_newAddress.Label" /></div><div class="rb-field"><label>Full name</label><InputText class="rb-input" @bind-Value="_newAddress.FullName" required /></div><div class="rb-field"><label>Phone</label><InputText class="rb-input" @bind-Value="_newAddress.Phone" required /></div><div class="rb-field"><label>Country</label><InputText class="rb-input" @bind-Value="_newAddress.Country" required /></div><div class="rb-field rb-field--wide"><label>Address line 1</label><InputText class="rb-input" @bind-Value="_newAddress.AddressLine1" required /></div><div class="rb-field rb-field--wide"><label>Address line 2</label><InputText class="rb-input" @bind-Value="_newAddress.AddressLine2" /></div><div class="rb-field"><label>City</label><InputText class="rb-input" @bind-Value="_newAddress.City" required /></div><div class="rb-field"><label>State</label><InputText class="rb-input" @bind-Value="_newAddress.State" /></div><div class="rb-field"><label>Postal code</label><InputText class="rb-input" @bind-Value="_newAddress.PostalCode" /></div></div><label class="rb-check"><InputCheckbox @bind-Value="_newAddress.IsDefault" /> Make this my default address</label><div class="rb-address-actions"><button class="rb-btn rb-btn--primary" disabled="@_saving">@(_editingAddressId.HasValue ? "Save address" : "Add address")</button>@if (_editingAddressId.HasValue) { <button type="button" class="rb-btn rb-btn--ghost" @onclick="CancelAddressEdit">Cancel</button> }</div>
+            <h3>@(_editingAddressId.HasValue ? "Edit address" : "Add an address")</h3><div class="rb-form rb-form--two-col"><div class="rb-field"><label>Label</label><InputText class="rb-input" @bind-Value="_newAddress.Label" /></div><div class="rb-field"><label>Full name</label><InputText class="rb-input" @bind-Value="_newAddress.FullName" required /></div><div class="rb-field"><label>Phone</label><InputText class="rb-input" @bind-Value="_newAddress.Phone" required /></div><div class="rb-field"><label>Country</label><InputText class="rb-input" @bind-Value="_newAddress.Country" required /></div><div class="rb-field rb-field--wide"><label>Address line 1</label><InputText class="rb-input" @bind-Value="_newAddress.AddressLine1" required /></div><div class="rb-field rb-field--wide"><label>Address line 2</label><InputText class="rb-input" @bind-Value="_newAddress.AddressLine2" /></div><div class="rb-field"><label>City</label><InputText class="rb-input" @bind-Value="_newAddress.City" required /></div><div class="rb-field"><label>State</label><InputText class="rb-input" @bind-Value="_newAddress.State" /></div><div class="rb-field"><label>Postal code</label><InputText class="rb-input" @bind-Value="_newAddress.PostalCode" /></div></div><DeliveryMap @key="_mapKey" Latitude="_newAddress.Latitude" Longitude="_newAddress.Longitude" OnChanged="ApplyPin" /><label class="rb-check"><InputCheckbox @bind-Value="_newAddress.IsDefault" /> Make this my default address</label><div class="rb-address-actions"><button class="rb-btn rb-btn--primary" disabled="@_saving">@(_editingAddressId.HasValue ? "Save address" : "Add address")</button>@if (_editingAddressId.HasValue) { <button type="button" class="rb-btn rb-btn--ghost" @onclick="CancelAddressEdit">Cancel</button> }</div>
         </EditForm>
         @if (_addressNotice is not null) { <p class="rb-feedback" role="status">@_addressNotice</p> }
     </section>
@@ -54,6 +54,9 @@
     private string? _passwordNotice;
     private string? _addressNotice;
     private int? _editingAddressId;
+    private object _mapKey = new();
+    private MapAddressFill _mapFill = new();
+    private string? _pinnedStreet;
 
     protected override async Task OnInitializedAsync()
     {
@@ -82,6 +85,8 @@
     private async Task AddAddressAsync()
     {
         _saving = true;
+        // A pin set for the old street would send the courier to the wrong place.
+        if (_pinnedStreet is not null && _pinnedStreet != StreetKey()) (_newAddress.Latitude, _newAddress.Longitude) = (null, null);
         try { if (_editingAddressId.HasValue) await Api.PutAsync<AddressRequestData, AddressData>($"api/addresses/{_editingAddressId.Value}", _newAddress); else await Api.PostAsync<AddressRequestData, AddressData>("api/addresses", _newAddress); _addresses = await Api.GetAsync<List<AddressData>>("api/addresses") ?? []; ResetAddressForm(); _addressNotice = "Address saved."; }
         catch (Exception ex) { _addressNotice = ex is ApiException ? ex.Message : "Could not save this address."; }
         finally { _saving = false; }
@@ -90,6 +95,9 @@
     private void EditAddress(AddressData address)
     {
         _editingAddressId = address.Id; _newAddress.Label = address.Label; _newAddress.FullName = address.FullName; _newAddress.Phone = address.Phone; _newAddress.AddressLine1 = address.AddressLine1; _newAddress.AddressLine2 = address.AddressLine2; _newAddress.City = address.City; _newAddress.State = address.State; _newAddress.PostalCode = address.PostalCode; _newAddress.Country = address.Country; _newAddress.IsDefault = address.IsDefault; _addressNotice = null;
+        (_newAddress.Latitude, _newAddress.Longitude) = (address.Latitude, address.Longitude);
+        _pinnedStreet = address.Latitude.HasValue ? StreetKey() : null;
+        _mapKey = new(); _mapFill = new();
     }
 
     private void CancelAddressEdit() { ResetAddressForm(); }
@@ -97,6 +105,21 @@
     private void ResetAddressForm()
     {
         _editingAddressId = null; _newAddress.Label = "Home"; _newAddress.FullName = ""; _newAddress.Phone = ""; _newAddress.AddressLine1 = ""; _newAddress.AddressLine2 = null; _newAddress.City = ""; _newAddress.State = null; _newAddress.PostalCode = null; _newAddress.Country = "Pakistan"; _newAddress.IsDefault = false;
+        (_newAddress.Latitude, _newAddress.Longitude) = (null, null);
+        _pinnedStreet = null; _mapKey = new(); _mapFill = new();
+    }
+
+    private string StreetKey() => $"{_newAddress.AddressLine1.Trim()}|{_newAddress.City.Trim()}";
+
+    private void ApplyPin(DeliveryPin pin)
+    {
+        (_newAddress.Latitude, _newAddress.Longitude) = (pin.Latitude, pin.Longitude);
+        _pinnedStreet = null; // The customer has just placed this pin for the address in the form.
+        if (pin.Place is not { } place) return;
+        _newAddress.AddressLine1 = _mapFill.Apply("line", _newAddress.AddressLine1, place.AddressLine1) ?? "";
+        _newAddress.City = _mapFill.Apply("city", _newAddress.City, place.City) ?? "";
+        _newAddress.State = _mapFill.Apply("state", _newAddress.State, place.State);
+        _newAddress.PostalCode = _mapFill.Apply("postcode", _newAddress.PostalCode, place.PostalCode);
     }
 
     private async Task SetDefaultAsync(int id)

@@ -1,3 +1,5 @@
+@inject ApiOptions Options
+
 @if (Products.Count == 0)
 {
     <EmptyState Title="No pieces found" Description="Try changing your search or filters.">
@@ -11,7 +13,7 @@ else
         {
             <article class="rb-product-card" @key="product.Id">
                 <a class="rb-product-card__image" href="/product/@product.Id" aria-label="View @product.Name">
-                    <img src="@(string.IsNullOrWhiteSpace(product.ImageUrl) ? "/images/product-placeholder.svg" : product.ImageUrl)" alt="@product.Name" loading="lazy" />
+                    <img src="@Options.ImageUrl(product.ImageUrl)" alt="@product.Name" loading="lazy" />
                     @if (!product.InStock)
                     {
                         <span class="rb-badge">Sold out</span>

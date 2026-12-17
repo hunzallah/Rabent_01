@@ -1,6 +1,7 @@
 @page "/product/{Id:int}"
 @layout CustomerLayout
 @inject IApiClient Api
+@inject ApiOptions Options
 @inject IAuthState AuthState
 @inject IJSRuntime JS
 
@@ -11,7 +12,19 @@ else if (_error is not null) { <ErrorMessage Title="Piece unavailable" Message="
 else if (_product is not null)
 {
     <div class="rb-product-detail">
-        <div class="rb-product-detail__image"><img src="@(string.IsNullOrWhiteSpace(_product.ImageUrl) ? "/images/product-placeholder.svg" : _product.ImageUrl)" alt="@_product.Name" /></div>
+        <div>
+            <div class="rb-product-detail__image"><img id="product-main-image" src="@Options.ImageUrl(_shownImage ?? _product.ImageUrl)" alt="@_product.Name" /></div>
+            @if (_product.Images.Count > 1)
+            {
+                <div class="rb-gallery" role="group" aria-label="More pictures">
+                    @for (var i = 0; i < _product.Images.Count; i++)
+                    {
+                        var url = _product.Images[i].Url;
+                        <button type="button" class="rb-gallery__item" aria-label="@($"Show picture {i + 1}")" aria-pressed="@((url == (_shownImage ?? _product.ImageUrl)) ? "true" : "false")" @onclick="() => _shownImage = url"><img src="@Options.ImageUrl(url)" alt="" loading="lazy" /></button>
+                    }
+                </div>
+            }
+        </div>
         <div class="rb-product-detail__info">
             <p class="rb-eyebrow">@_product.CategoryName</p><h1>@_product.Name</h1>
             @if (_product.AverageRating > 0) { <p class="rb-product-rating">@_product.AverageRating.ToString("0.0") / 5 · @_product.ReviewCount reviews</p> }
@@ -56,6 +69,7 @@ else if (_product is not null)
 @code {
     [Parameter] public int Id { get; set; }
     private ProductDetails? _product;
+    private string? _shownImage;
     private int _variantId;
     private bool _busy = true;
     private bool _saving;
@@ -70,7 +84,7 @@ else if (_product is not null)
 
     protected override async Task OnParametersSetAsync()
     {
-        _busy = true; _error = null;
+        _busy = true; _error = null; _shownImage = null;
         try
         {
             _product = await Api.GetAsync<ProductDetails>($"api/products/{Id}");

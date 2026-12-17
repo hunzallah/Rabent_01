@@ -1,12 +1,10 @@
 @page "/checkout"
 @attribute [Authorize]
-@implements IAsyncDisposable
 @layout CustomerLayout
 @inject IApiClient Api
 @inject IAuthState AuthState
 @inject NavigationManager Navigation
 @inject IJSRuntime JS
-@inject IConfiguration Configuration
 
 <PageTitle>Checkout | RABBENT</PageTitle>
 <div class="rb-page-header"><div><p class="rb-eyebrow">Almost yours</p><h1>Checkout</h1></div></div>
@@ -23,16 +21,14 @@ else
             @if (!_model.AddressId.HasValue)
             {
                 <div class="rb-form rb-form--two-col"><div class="rb-field"><label>Full name</label><InputText class="rb-input" @bind-Value="_model.FullName" autocomplete="name" /></div><div class="rb-field"><label>Phone</label><InputText class="rb-input" @bind-Value="_model.Phone" autocomplete="tel" /></div><div class="rb-field rb-field--wide"><label>Address</label><InputText class="rb-input" @bind-Value="_model.AddressLine1" autocomplete="street-address" /></div><div class="rb-field rb-field--wide"><label>Apartment or landmark <span class="rb-text-muted">(optional)</span></label><InputText class="rb-input" @bind-Value="_model.AddressLine2" /></div><div class="rb-field"><label>City</label><InputText class="rb-input" @bind-Value="_model.City" @bind-Value:after="RefreshQuoteAsync" autocomplete="address-level2" /></div><div class="rb-field"><label>State / province</label><InputText class="rb-input" @bind-Value="_model.State" /></div><div class="rb-field"><label>Postal code</label><InputText class="rb-input" @bind-Value="_model.PostalCode" autocomplete="postal-code" /></div><div class="rb-field"><label>Country</label><InputText class="rb-input" @bind-Value="_model.Country" /></div></div>
-                <div class="rb-map-tools"><span class="rb-text-muted">Pin your delivery location</span><button type="button" class="rb-btn rb-btn--ghost rb-btn--small" @onclick="UseMyLocationAsync" disabled="@_mapBusy">@(_mapBusy ? "Finding location..." : "Use my location")</button></div>
-                <div id="rabbent-delivery-map" class="rb-delivery-map" role="application" aria-label="Google map for delivery location"></div>
-                <p class="rb-text-muted" role="status">@_mapMessage</p>
+                <DeliveryMap Latitude="_model.Latitude" Longitude="_model.Longitude" OnChanged="ApplyPinAsync" />
                 <label class="rb-check"><InputCheckbox @bind-Value="_model.SaveAddress" /> Save this address to my account</label>
             }
-            @if (_locations.Count > 0) { <div class="rb-field"><label for="delivery-location">Delivery area</label><InputSelect id="delivery-location" class="rb-select" @bind-Value="_model.DeliveryLocationId" @bind-Value:after="RefreshQuoteAsync"><option value="">Use address city</option>@foreach (var location in _locations) { <option value="@location.Id">@location.City · Rs @location.DeliveryFee.ToString("N0") · @location.EstimatedDeliveryDays days</option> }</InputSelect></div> }
+            @if (_locations.Count > 0) { <div class="rb-field"><label for="delivery-location">Delivery area</label><InputSelect id="delivery-location" class="rb-select" @bind-Value="_model.DeliveryLocationId" @bind-Value:after="ChangeAreaAsync"><option value="">Match my address city</option>@foreach (var location in _locations) { <option value="@location.Id">@location.City - @location.Name · @PaymentDisplay.Money(location.DeliveryFee) · about @location.EstimatedDeliveryDays days</option> }</InputSelect></div> }
             <div class="rb-field"><label>Delivery note <span class="rb-text-muted">(optional)</span></label><InputTextArea class="rb-textarea" @bind-Value="_model.Notes" maxlength="600" /></div>
         </section>
         <aside class="rb-card rb-order-summary"><h2>Order summary</h2>@foreach (var line in _cart.Items) { <p><span>@line.ProductName · @line.Quantity</span><strong>Rs @line.LineTotal.ToString("N0")</strong></p> }<hr /><p><span>Subtotal</span><strong>@PaymentDisplay.Money(_quote?.Subtotal ?? _cart.Subtotal)</strong></p>
-            <p><span>Delivery</span>@if (_quote is null) { <span>Calculated from your city</span> } else { <strong>@(_quote.DeliveryFee == 0 ? "Free" : PaymentDisplay.Money(_quote.DeliveryFee))</strong> }</p>
+            <p><span>Delivery@(_quote?.DeliveryLocationName is { } area ? $" ({area})" : "")</span>@if (_quote is null) { <span>Calculated from your city</span> } else { <strong>@(_quote.DeliveryFee == 0 ? "Free" : PaymentDisplay.Money(_quote.DeliveryFee))</strong> }</p>
             @if (_quote is { DiscountAmount: > 0 }) { <p><span>Discount</span><strong>− @PaymentDisplay.Money(_quote.DiscountAmount)</strong></p> }
             <p><strong>Total</strong><strong id="checkout-total">@(_quote is null ? "-" : PaymentDisplay.Money(_quote.TotalAmount))</strong></p>
             @if (_quoteError is not null) { <p class="rb-text-muted" role="status">@_quoteError</p> }
@@ -74,29 +70,9 @@ else
     private bool _submitting;
     private string? _error;
     private string? _notice;
-    private IJSObjectReference? _mapsModule;
-    private DotNetObjectReference<Checkout>? _componentReference;
-    private bool _mapInitialized;
-    private bool _mapBusy;
-    private string _mapMessage = "Map support is optional. Enter your address manually if the map is unavailable.";
+    private readonly MapAddressFill _mapFill = new();
     private IBrowserFile? _receiptFile;
     private string? _transferLocal;
-
-    protected override async Task OnAfterRenderAsync(bool firstRender)
-    {
-        if (_busy || _error is not null || _model.AddressId.HasValue || _cart is null || _cart.Items.Count == 0 || _mapInitialized) return;
-        try
-        {
-            _mapsModule ??= await JS.InvokeAsync<IJSObjectReference>("import", "./_content/Rabbent.UI/js/maps.js");
-            _componentReference ??= DotNetObjectReference.Create(this);
-            var key = Configuration["GoogleMaps:ApiKey"] ?? Environment.GetEnvironmentVariable("RABBENT_GOOGLE_MAPS_KEY");
-            var ready = await _mapsModule.InvokeAsync<bool>("initialize", "rabbent-delivery-map", key, _componentReference);
-            _mapInitialized = true;
-            _mapMessage = ready ? "Click the map or use your location to pin the delivery address. You can still edit all address fields manually." : "Google Maps is not configured. You can enter the address manually or use location access where available.";
-            StateHasChanged();
-        }
-        catch (JSException) { _mapInitialized = true; _mapMessage = "Map preview unavailable. Continue by entering the address manually."; StateHasChanged(); }
-    }
 
     protected override async Task OnInitializedAsync()
     {
@@ -217,42 +193,22 @@ else
         finally { _submitting = false; }
     }
 
-    private async Task UseMyLocationAsync()
+    private async Task ApplyPinAsync(DeliveryPin pin)
     {
-        _mapBusy = true;
-        try
-        {
-            _mapsModule ??= await JS.InvokeAsync<IJSObjectReference>("import", "./_content/Rabbent.UI/js/maps.js");
-            _componentReference ??= DotNetObjectReference.Create(this);
-            await _mapsModule.InvokeAsync<bool>("locate", _componentReference);
-            _mapMessage = "Location selected where available. Complete or correct the address fields before ordering.";
-        }
-        catch (JSException) { _mapMessage = "Location access is unavailable. Enter your delivery address manually."; }
-        finally { _mapBusy = false; }
+        (_model.Latitude, _model.Longitude) = (pin.Latitude, pin.Longitude);
+        if (pin.Place is not { } place) return;
+        _model.AddressLine1 = _mapFill.Apply("line", _model.AddressLine1, place.AddressLine1);
+        _model.City = _mapFill.Apply("city", _model.City, place.City);
+        _model.State = _mapFill.Apply("state", _model.State, place.State);
+        _model.PostalCode = _mapFill.Apply("postcode", _model.PostalCode, place.PostalCode);
+        await RefreshQuoteAsync();
     }
 
-    [JSInvokable]
-    public Task SetDeliveryLocation(double latitude, double longitude, string? addressLine, string? city, string? state, string? postalCode, string? country)
+    private async Task ChangeAreaAsync()
     {
-        _model.Latitude = latitude;
-        _model.Longitude = longitude;
-        if (!string.IsNullOrWhiteSpace(addressLine)) _model.AddressLine1 = addressLine;
-        if (!string.IsNullOrWhiteSpace(city)) _model.City = city;
-        if (!string.IsNullOrWhiteSpace(state)) _model.State = state;
-        if (!string.IsNullOrWhiteSpace(postalCode)) _model.PostalCode = postalCode;
-        if (!string.IsNullOrWhiteSpace(country)) _model.Country = country;
-        _mapMessage = $"Location pinned: {latitude:F5}, {longitude:F5}. Verify the address details.";
-        return InvokeAsync(async () => { await RefreshQuoteAsync(); StateHasChanged(); });
-    }
-
-    public async ValueTask DisposeAsync()
-    {
-        if (_mapsModule is not null)
-        {
-            try { await _mapsModule.InvokeVoidAsync("disposeMap"); await _mapsModule.DisposeAsync(); }
-            catch (JSDisconnectedException) { }
-        }
-        _componentReference?.Dispose();
+        // Choosing an area also answers "which city", as long as the customer has not typed one.
+        if (string.IsNullOrWhiteSpace(_model.City)) _model.City = _locations.FirstOrDefault(x => x.Id == _model.DeliveryLocationId)?.City;
+        await RefreshQuoteAsync();
     }
 }
 

@@ -68,6 +68,7 @@ builder.Services.AddHttpClient<IApiClient, ApiClient>(client =>
     client.Timeout = TimeSpan.FromSeconds(Math.Max(5, apiOptions.TimeoutSeconds));
 });
 
+builder.Services.AddScoped<StoreSettingsProvider>();
 builder.Services.AddScoped<WebTokenStore>();
 builder.Services.AddScoped<ITokenStore>(services => services.GetRequiredService<WebTokenStore>());
 builder.Services.AddScoped<IAuthenticationTicketStore, WebAuthenticationTicketStore>();
@@ -82,6 +83,15 @@ if (!app.Environment.IsDevelopment())
     app.UseHsts();
 }
 
+app.Use((context, next) =>
+{
+    var headers = context.Response.Headers;
+    headers.XContentTypeOptions = "nosniff";
+    headers.XFrameOptions = "DENY";
+    headers["Referrer-Policy"] = "strict-origin-when-cross-origin";
+    headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=(self)";
+    return next(context);
+});
 app.UseStatusCodePagesWithReExecute("/not-found", createScopeForStatusCodePages: true);
 app.UseHttpsRedirection();
 app.UseRouting();

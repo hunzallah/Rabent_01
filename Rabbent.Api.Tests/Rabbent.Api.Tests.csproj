@@ -19,6 +19,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Rabbent.Api.csproj" />
+    <ProjectReference Include="..\Rabbent.UI\Rabbent.UI.csproj" />
   </ItemGroup>
 
 </Project>

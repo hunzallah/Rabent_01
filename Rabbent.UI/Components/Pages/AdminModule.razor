@@ -5,6 +5,7 @@
 @using System.Text.Json
 @using Microsoft.JSInterop
 @inject IApiClient Api
+@inject ApiOptions Options
 @inject IJSRuntime Js
 @inject IAuthState AuthState
 @inject NavigationManager Navigation
@@ -23,6 +24,10 @@ else if (_busy) { <LoadingIndicator Label="@($"Loading {Title.ToLowerInvariant()
         <p><strong>Customer:</strong> @_selectedOrder.ShippingFullName (@_selectedOrder.ShippingPhone)</p>
         <p><strong>Order status:</strong> @_selectedOrder.Status</p>
         <p><strong>Payment:</strong> @_selectedOrder.PaymentMethod / @PaymentDisplay.Label(_selectedOrder.PaymentStatus)</p>
+        <p><strong>Deliver to:</strong> @_selectedOrder.ShippingAddressLine1 @_selectedOrder.ShippingAddressLine2, @_selectedOrder.ShippingCity @(_selectedOrder.DeliveryLocationName is { } area ? $"({area})" : "")</p>
+        @if (_selectedOrder is { Latitude: { } latitude, Longitude: { } longitude }) { <p><strong>Map pin:</strong> <a href="@(FormattableString.Invariant($"https://www.google.com/maps/search/?api=1&query={latitude},{longitude}"))" target="_blank" rel="noopener noreferrer">@latitude.ToString("F5"), @longitude.ToString("F5")</a></p> }
+        @foreach (var item in _selectedOrder.Items) { <div class="rb-order-line"><img class="rb-order-line__image" src="@Options.ImageUrl(item.ImageUrl)" alt="" /><div><strong>@item.ProductName</strong><p>@item.Size · @item.Color · Qty @item.Quantity</p></div><strong>@PaymentDisplay.Money(item.LineTotal)</strong></div> }
+        <p><strong>Subtotal / delivery / discount:</strong> @PaymentDisplay.Money(_selectedOrder.Subtotal) / @PaymentDisplay.Money(_selectedOrder.DeliveryFee) / @PaymentDisplay.Money(_selectedOrder.DiscountAmount)</p>
         <p><strong>Order total:</strong> @PaymentDisplay.Money(_selectedOrder.TotalAmount)</p>
         <p><strong>Reference:</strong> @(_selectedOrder.PaymentReference ?? "-")</p>
         <p><strong>Submitted:</strong> @(_selectedOrder.PaymentSubmittedAt?.ToLocalTime().ToString("g") ?? "-")</p>
@@ -97,6 +102,7 @@ else if (_busy) { <LoadingIndicator Label="@($"Loading {Title.ToLowerInvariant()
         {
             <div class="rb-form rb-form--two-col"><div class="rb-field"><label>First variant size</label><input class="rb-input" value="@_variantSize" @onchange="e => _variantSize = e.Value?.ToString() ?? string.Empty" required /></div><div class="rb-field"><label>Colour</label><input class="rb-input" value="@_variantColor" @onchange="e => _variantColor = e.Value?.ToString() ?? string.Empty" required /></div><div class="rb-field"><label>SKU</label><input class="rb-input" value="@_variantSku" @onchange="e => _variantSku = e.Value?.ToString() ?? string.Empty" required /></div><div class="rb-field"><label>Initial quantity</label><input class="rb-input" type="number" min="0" value="@_variantStock" @onchange="e => _variantStock = int.TryParse(e.Value?.ToString(), out var v) ? v : 0" /></div></div>
         }
+        @if (Section.Equals("products", StringComparison.OrdinalIgnoreCase)) { <ProductImageManager @ref="_imageManager" @key="_formKey" ProductId="_editingId" Images="_pictures" OnChanged="ApplyPictures" /> }
         @if (Section.Equals("users", StringComparison.OrdinalIgnoreCase) && !_editingId.HasValue) { <div class="rb-field"><label>Temporary password</label><input class="rb-input" type="password" value="@PasswordDraft" @onchange="e => PasswordDraft = e.Value?.ToString()" required /></div> }
         @if (_notice is not null) { <p class="rb-feedback">@_notice</p> }
         <div class="rb-dialog__actions"><button class="rb-btn rb-btn--ghost" @onclick="CloseForm">Cancel</button><button class="rb-btn rb-btn--primary" @onclick="SaveAsync" disabled="@_saving">@(_saving ? "Saving..." : "Save")</button></div>
@@ -118,7 +124,7 @@ else if (!_busy && _error is null)
                 @foreach (var column in Columns) { <td>@FormatCell(row, column.Name)</td> }
                 <td class="rb-admin-row-actions">
                     @if (Section.Equals("orders", StringComparison.OrdinalIgnoreCase)) { <button class="rb-text-button" @onclick="() => ViewOrderAsync(rowId)">View</button> }
-                    @if (CanEdit) { <button class="rb-text-button" @onclick="() => BeginEdit(row)">Edit</button> }
+                    @if (CanEdit) { <button class="rb-text-button" @onclick="() => BeginEditAsync(row)">Edit</button> }
                     @if (Section.Equals("inventory", StringComparison.OrdinalIgnoreCase)) { <button class="rb-text-button" @onclick="() => AdjustStockAsync(row, 1)">+ Stock</button><button class="rb-text-button" @onclick="() => AdjustStockAsync(row, -1)">- Stock</button> }
                     @if (Section.Equals("reviews", StringComparison.OrdinalIgnoreCase)) { <button class="rb-text-button" @onclick="() => ModerateAsync(row)">@(ReadBool(row, "isApproved") ? "Hide" : "Approve")</button> }
                     @if (CanDelete) { <button class="rb-text-button" @onclick="() => DeleteAsync(rowId)" disabled="@(Section.Equals("orders", StringComparison.OrdinalIgnoreCase) && !string.Equals(rowStatus, "Cancelled", StringComparison.OrdinalIgnoreCase))" title="@(Section.Equals("orders", StringComparison.OrdinalIgnoreCase) ? "Cancel an order before deleting it." : null)">Delete</button> }
@@ -147,12 +153,15 @@ else if (!_busy && _error is null)
     private int _page = 1;
     private int _pageCount = 1;
     private bool _editOpen;
+    private object _formKey = new();
     private int? _editingId;
     private int? _inventoryVariantId;
     private string _variantSize = "Standard";
     private string _variantColor = "Default";
     private string _variantSku = string.Empty;
     private int _variantStock;
+    private List<ProductPicture> _pictures = [];
+    private ProductImageManager? _imageManager;
     private OrderDetails? _selectedOrder;
     private string? _paymentNote;
     private string? PasswordDraft { get => Value("password"); set => SetDraft("password", value); }
@@ -162,10 +171,10 @@ else if (!_busy && _error is null)
     private bool CanCreate => Section.ToLowerInvariant() is "products" or "categories" or "users" or "addresses" or "coupons" or "banners" or "variants" or "delivery-locations";
     private bool CanEdit => Section.ToLowerInvariant() is "products" or "categories" or "users" or "addresses" or "inventory" or "coupons" or "banners" or "orders" or "variants" or "delivery-locations";
     private bool CanDelete => Section.ToLowerInvariant() is "products" or "categories" or "users" or "addresses" or "coupons" or "banners" or "orders" or "reviews" or "variants" or "delivery-locations";
-    private string CollectionPath => Section.ToLowerInvariant() switch { "products" => "api/products", "categories" => "api/categories", "orders" => "api/orders/admin/all", "users" => "api/users", "addresses" => "api/addresses/admin/all", "inventory" => "api/inventory", "coupons" => "api/coupons", "banners" => "api/banners?includeInactive=true", "reviews" => "api/reviews/admin/all", "delivery-locations" => "api/delivery-locations?includeInactive=true", _ => "api/products" };
+    private string CollectionPath => Section.ToLowerInvariant() switch { "products" => "api/products", "categories" => "api/categories", "orders" => "api/orders/admin/all", "users" => "api/users", "addresses" => "api/addresses/admin/all", "inventory" => "api/inventory", "coupons" => "api/coupons", "banners" => "api/banners?includeInactive=true", "reviews" => "api/reviews/admin/all", "variants" => "api/variants", "delivery-locations" => "api/delivery-locations?includeInactive=true", _ => "api/products" };
     private IReadOnlyList<AdminFormField> Fields => Section.ToLowerInvariant() switch
     {
-        "products" => [F("name", "Name", required: true), F("brand", "Brand"), F("categoryId", "Category", "select-category", true), F("price", "Price (PKR)", "number", true), F("discountPrice", "Discount price (PKR)", "number"), F("imageUrl", "Image URL"), F("description", "Description", "textarea"), F("isActive", "Active", "bool")],
+        "products" => [F("name", "Name", required: true), F("brand", "Brand"), F("categoryId", "Category", "select-category", true), F("price", "Price (PKR)", "number", true), F("discountPrice", "Discount price (PKR)", "number"), F("imageUrl", "Main image URL (optional; or upload below)"), F("description", "Description", "textarea"), F("isActive", "Active", "bool")],
         "categories" => [F("name", "Name", required: true), F("imageUrl", "Image URL"), F("description", "Description", "textarea"), F("isActive", "Active", "bool")],
         "users" => _editingId.HasValue ? [F("fullName", "Full name", required: true), F("email", "Email", "email", true), F("phone", "Phone"), F("role", "Role", "select-role", true), F("isActive", "Active", "bool")] : [F("fullName", "Full name", required: true), F("email", "Email", "email", true), F("phone", "Phone"), F("role", "Role", "select-role", true)],
         "addresses" => [F("userId", "Customer", "select-user", true), F("label", "Label", required: true), F("fullName", "Recipient name", required: true), F("phone", "Phone", required: true), F("addressLine1", "Address line 1", required: true), F("addressLine2", "Address line 2"), F("city", "City", required: true), F("state", "State"), F("postalCode", "Postal code"), F("country", "Country", required: true), F("isDefault", "Default", "bool")],
@@ -188,12 +197,12 @@ else if (!_busy && _error is null)
         "banners" => [("title", "Title"), ("displayOrder", "Position"), ("isActive", "Active")],
         "reviews" => [("productName", "Product"), ("userName", "Customer"), ("rating", "Rating"), ("comment", "Comment"), ("isApproved", "Approved")],
         "addresses" => [("userId", "User"), ("label", "Label"), ("fullName", "Name"), ("city", "City"), ("phone", "Phone"), ("isDefault", "Default")],
-        "variants" => [("productId", "Product"), ("sku", "SKU"), ("size", "Size"), ("color", "Colour"), ("stockQuantity", "Stock"), ("isActive", "Active")],
+        "variants" => [("productName", "Product"), ("sku", "SKU"), ("size", "Size"), ("color", "Colour"), ("stockQuantity", "Stock"), ("isActive", "Active")],
         "delivery-locations" => [("name", "Area"), ("city", "City"), ("deliveryFee", "Fee"), ("estimatedDeliveryDays", "Days"), ("isActive", "Active")],
         _ => [("id", "ID")]
     };
 
-    protected override async Task OnParametersSetAsync() { if (!(AuthState.Current?.User.Role == "Admin")) { Navigation.NavigateTo("/"); return; } _page = 1; await LoadAsync(); }
+    protected override async Task OnParametersSetAsync() { if (!(AuthState.Current?.User.Role == "Admin")) { Navigation.NavigateTo("/"); return; } _page = 1; CloseForm(); _selectedOrder = null; await LoadAsync(); }
 
     private async Task LoadAsync()
     {
@@ -214,34 +223,55 @@ else if (!_busy && _error is null)
     private async Task EnsureLookupsAsync()
     {
         if (Section.Equals("products", StringComparison.OrdinalIgnoreCase) && _categories.Count == 0) _categories.AddRange(await Api.GetAsync<List<CategoryOption>>("api/categories") ?? []);
-        if (Section.Equals("variants", StringComparison.OrdinalIgnoreCase) && _products.Count == 0) { var p = await Api.GetAsync<PageResult<ProductCard>>("api/products?pageSize=100"); _products.AddRange(p?.Items ?? []); }
+        if (Section.Equals("variants", StringComparison.OrdinalIgnoreCase) && _products.Count == 0) { var p = await Api.GetAsync<PageResult<ProductCard>>("api/products?pageSize=200"); _products.AddRange(p?.Items ?? []); }
         if (Section.Equals("addresses", StringComparison.OrdinalIgnoreCase) && _users.Count == 0) { var u = await Api.GetAsync<JsonElement>("api/users?pageSize=100"); if(u.TryGetProperty("items", out var ui)) { foreach(var it in ui.EnumerateArray()) _users.Add(new AdminUserOption{ Id=ReadInt(it,"id"), FullName=ReadString(it,"fullName"), Email=ReadString(it,"email") }); } }
     }
 
     private void BeginCreate()
     {
-        _editOpen = true; _editingId = null; _inventoryVariantId = null; _draft.Clear(); _boolDraft.Clear(); _notice = null;
+        _editOpen = true; _formKey = new(); _editingId = null; _inventoryVariantId = null; _draft.Clear(); _boolDraft.Clear(); _notice = null;
         if (Section.Equals("products", StringComparison.OrdinalIgnoreCase)) { _variantSize = "Standard"; _variantColor = "Default"; _variantSku = $"RBN-{DateTime.UtcNow:HHmmss}"; _variantStock = 10; }
+        _pictures = [];
         foreach (var field in Fields.Where(x => x.Type == "bool")) _boolDraft[field.Name] = field.Name.Equals("isActive", StringComparison.OrdinalIgnoreCase) || field.Name.Equals("isDefault", StringComparison.OrdinalIgnoreCase);
         if (Fields.Any(x => x.Name == "country")) _draft["country"] = "Pakistan";
+        // These lists open with a choice already shown, so it has to be part of what is saved.
+        foreach (var field in Fields)
+        {
+            if (field.Type == "select-role") _draft[field.Name] = "Customer";
+            if (field.Type == "select-discount") _draft[field.Name] = "Percentage";
+        }
     }
 
-    private void BeginEdit(JsonElement row)
+    private async Task BeginEditAsync(JsonElement row)
     {
-        _editOpen = true; _editingId = ReadInt(row, "id"); _inventoryVariantId = ReadInt(row, "productVariantId"); _draft.Clear(); _boolDraft.Clear(); _notice = null;
+        if (Section.Equals("products", StringComparison.OrdinalIgnoreCase))
+        {
+            // The list has no description or gallery; editing from it would save them as empty.
+            try { row = await Api.GetAsync<JsonElement>($"api/products/{ReadInt(row, "id")}"); }
+            catch (Exception ex) { _notice = ex is ApiException ? ex.Message : "The product could not be opened."; return; }
+            _pictures = row.GetProperty("images").Deserialize<List<ProductPicture>>(JsonSerializerOptions.Web) ?? [];
+        }
+        _editOpen = true; _formKey = new(); _editingId = ReadInt(row, "id"); _inventoryVariantId = ReadInt(row, "productVariantId"); _draft.Clear(); _boolDraft.Clear(); _notice = null;
         foreach (var field in Fields)
         {
             if (!row.TryGetProperty(field.Name, out var value) || value.ValueKind is JsonValueKind.Null or JsonValueKind.Undefined) continue;
             if (field.Type == "bool") _boolDraft[field.Name] = value.ValueKind == JsonValueKind.True;
-            else if (field.Type == "datetime-local" && DateTime.TryParse(value.ToString(), out var date)) _draft[field.Name] = date.ToLocalTime().ToString("yyyy-MM-ddTHH:mm");
+            else if (field.Type == "datetime-local" && DateTime.TryParse(value.ToString(), null, System.Globalization.DateTimeStyles.AssumeUniversal | System.Globalization.DateTimeStyles.AdjustToUniversal, out var date)) _draft[field.Name] = await Js.InvokeAsync<string?>("rabbent.utcToLocalInput", date);
             else _draft[field.Name] = value.ToString();
         }
     }
 
-    private void CloseForm() { _editOpen = false; _editingId = null; _inventoryVariantId = null; }
+    private void ApplyPictures(List<ProductPicture> pictures)
+    {
+        _pictures = pictures;
+        SetDraft("imageUrl", pictures.FirstOrDefault(p => p.IsPrimary)?.Url);
+    }
+
+    private void CloseForm() { _editOpen = false; _imageManager = null; _editingId = null; _inventoryVariantId = null; }
 
     private async Task SaveAsync()
     {
+        if (Fields.FirstOrDefault(f => f.Required && string.IsNullOrWhiteSpace(Value(f.Name))) is { Name: not null } missing) { _notice = $"{missing.Label} is required."; return; }
         _saving = true; _notice = null;
         try
         {
@@ -251,7 +281,7 @@ else if (!_busy && _error is null)
                 "categories" => new { name = Value("name"), description = Value("description"), imageUrl = Value("imageUrl"), isActive = Bool("isActive") },
                 "users" => UserPayload(),
                 "inventory" => new { quantity = Number("quantity"), lowStockThreshold = Number("lowStockThreshold") },
-                "coupons" => CouponPayload(),
+                "coupons" => await CouponPayloadAsync(),
                 "banners" => new { title = Value("title"), imageUrl = Value("imageUrl"), linkUrl = Value("linkUrl"), displayOrder = Number("displayOrder"), isActive = Bool("isActive") },
                 "orders" => new { status = Value("status") },
                 "addresses" => new { userId = Number("userId"), label = Value("label"), fullName = Value("fullName"), phone = Value("phone"), addressLine1 = Value("addressLine1"), addressLine2 = Value("addressLine2"), city = Value("city"), state = Value("state"), postalCode = Value("postalCode"), country = Value("country"), isDefault = Bool("isDefault") },
@@ -265,7 +295,17 @@ else if (!_busy && _error is null)
                 var updatePath = Section.ToLowerInvariant() is "inventory" or "orders" or "variants" ? path : $"{path}/{_editingId.Value}";
                 await Api.PutAsync<object, JsonElement>(updatePath, payload);
             }
-            else await Api.PostAsync<object, JsonElement>(path, payload);
+            else
+            {
+                var created = await Api.PostAsync<object, JsonElement>(path, payload);
+                // From here on the product exists, so a failed upload is retried on it instead of creating it twice.
+                if (_imageManager is not null) _editingId = ReadInt(created, "id");
+            }
+            if (_imageManager is not null)
+            {
+                try { await _imageManager.UploadAsync(_editingId!.Value); }
+                catch (Exception ex) { _notice = $"The product is saved, but its images are not: {(ex is ApiException ? ex.Message : "the upload failed.")} Correct them and save again."; await LoadAsync(); return; }
+            }
             _editOpen = false; _notice = $"{Singular} saved."; await LoadAsync();
         }
         catch (Exception ex) { _notice = ex is ApiException ? ex.Message : "The record could not be saved."; }
@@ -274,8 +314,10 @@ else if (!_busy && _error is null)
 
     private object ProductPayload() { var variants = _editingId.HasValue ? null : new[] { new { size = _variantSize, color = _variantColor, sku = _variantSku, stockQuantity = _variantStock, lowStockThreshold = 5, isActive = true } }; return new { name = Value("name"), description = Value("description"), brand = Value("brand"), categoryId = Number("categoryId"), price = Decimal("price"), discountPrice = NullableDecimal("discountPrice"), imageUrl = Value("imageUrl"), isActive = Bool("isActive"), variants }; }
     private object UserPayload() => _editingId.HasValue ? new { fullName = Value("fullName"), email = Value("email"), phone = Value("phone"), role = Value("role"), isActive = Bool("isActive") } : new { fullName = Value("fullName"), email = Value("email"), phone = Value("phone"), role = Value("role"), password = Value("password") };
-    private object CouponPayload() => new { code = Value("code"), description = Value("description"), discountType = Value("discountType"), discountValue = Decimal("discountValue"), minOrderAmount = Decimal("minOrderAmount"), maxDiscountAmount = NullableDecimal("maxDiscountAmount"), startsAt = DateTime.Parse(Value("startsAt")!).ToUniversalTime(), expiresAt = DateTime.Parse(Value("expiresAt")!).ToUniversalTime(), usageLimit = NullableInt("usageLimit"), isActive = Bool("isActive") };
+    private async Task<object> CouponPayloadAsync() => new { code = Value("code"), description = Value("description"), discountType = Value("discountType"), discountValue = Decimal("discountValue"), minOrderAmount = Decimal("minOrderAmount"), maxDiscountAmount = NullableDecimal("maxDiscountAmount"), startsAt = await ToUtcAsync("startsAt"), expiresAt = await ToUtcAsync("expiresAt"), usageLimit = NullableInt("usageLimit"), isActive = Bool("isActive") };
 
+    // Dates are typed in the administrator's own time zone, which the server cannot know.
+    private async Task<DateTime?> ToUtcAsync(string name) => await Js.InvokeAsync<DateTime?>("rabbent.localInputToUtc", Value(name));
     private string? Value(string name) => _draft.GetValueOrDefault(name);
     private void SetDraft(string name, string? value) => _draft[name] = value;
     private bool Bool(string name) => _boolDraft.GetValueOrDefault(name);

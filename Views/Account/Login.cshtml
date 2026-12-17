@@ -79,7 +79,7 @@
                     Rab.saveAuth(data);
                     Rab.toast("Welcome back, " + (data.user.fullName || "friend") + ".", "success");
                     var params = new URLSearchParams(window.location.search);
-                    var returnUrl = params.get("returnUrl");
+                    var returnUrl = Rab.safeReturnUrl(params.get("returnUrl"));
                     setTimeout(function () {
                         if (returnUrl) window.location.href = returnUrl;
                         else if (data.user.role === "Admin") window.location.href = "/admin";

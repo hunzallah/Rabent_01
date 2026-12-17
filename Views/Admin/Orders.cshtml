@@ -124,7 +124,7 @@
                             '<div class="col-sm-6"><div class="text-xs text-muted-soft">Payment</div><strong>' + Rab.escapeHtml(o.paymentMethod) + " · " + Rab.escapeHtml(Rab.paymentLabel(o.paymentStatus)) + "</strong><br><span class=\"text-xs text-muted-soft\">" + Rab.escapeHtml(o.deliveryLocationName || o.shippingCity) + "</span></div>" +
                         "</div>" +
                         '<div class="mb-3">' + (o.items || []).map(function (i) {
-                            return '<div class="order-line"><span>' + Rab.escapeHtml(i.productName) + ' <span class="text-muted-soft">' + Rab.escapeHtml(i.size) + "/" + Rab.escapeHtml(i.color) + " × " + i.quantity + "</span></span><strong>" + Rab.money(i.lineTotal) + "</strong></div>";
+                            return '<div class="order-line">' + Rab.lineImage(i) + '<span>' + Rab.escapeHtml(i.productName) + ' <span class="text-muted-soft">' + Rab.escapeHtml(i.size) + "/" + Rab.escapeHtml(i.color) + " × " + i.quantity + "</span></span><strong>" + Rab.money(i.lineTotal) + "</strong></div>";
                         }).join("") + "</div>" +
                         '<div class="summary-row"><span>Subtotal</span><span>' + Rab.money(o.subtotal) + "</span></div>" +
                         '<div class="summary-row"><span>Delivery</span><span>' + Rab.money(o.deliveryFee) + "</span></div>" +
@@ -135,7 +135,8 @@
                         Rab.escapeHtml(o.shippingFullName) + " · " + Rab.escapeHtml(o.shippingPhone) + "<br>" +
                         Rab.escapeHtml(o.shippingAddressLine1) + (o.shippingAddressLine2 ? ", " + Rab.escapeHtml(o.shippingAddressLine2) : "") + "<br>" +
                         Rab.escapeHtml(o.shippingCity) + ", " + Rab.escapeHtml(o.shippingState || "") + " " + Rab.escapeHtml(o.shippingPostalCode || "") + "<br>" +
-                        Rab.escapeHtml(o.shippingCountry) + "</div>" +
+                        Rab.escapeHtml(o.shippingCountry) +
+                        (o.latitude != null && o.longitude != null ? '<br><a href="https://www.google.com/maps/search/?api=1&query=' + o.latitude + "," + o.longitude + '" target="_blank" rel="noopener noreferrer">Open map pin</a>' : "") + "</div>" +
                         (o.notes ? '<div class="mt-3 text-xs"><strong class="text-dark">Notes</strong><br><span class="text-muted-soft">' + Rab.escapeHtml(o.notes) + "</span></div>" : "") +
                         (o.cancellationReason ? '<div class="mt-2 text-xs text-sale"><strong>Cancellation reason:</strong> ' + Rab.escapeHtml(o.cancellationReason) + "</div>" : "");
                 } catch (e) {

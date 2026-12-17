@@ -419,6 +419,50 @@
         if (user && nameEl) nameEl.textContent = user.fullName || "Administrator";
     }
 
+    /* ---------------- store settings & WhatsApp ---------------- */
+    var settingsRequest = null;
+    function storeSettings() {
+        if (!settingsRequest) {
+            settingsRequest = api("/api/store/settings", { auth: false }).catch(function () {
+                settingsRequest = null;
+                return { whatsApp: { isEnabled: false }, map: { isEnabled: false, addressLookupEnabled: false } };
+            });
+        }
+        return settingsRequest;
+    }
+
+    // Official click-to-chat link. Returns null until the store has set its support number.
+    function whatsAppUrl(settings, orderNumber) {
+        if (!settings.isEnabled || !settings.number) return null;
+        var message = orderNumber ? settings.orderMessage.split("{orderNumber}").join(orderNumber) : settings.supportMessage;
+        return "https://wa.me/" + settings.number + "?text=" + encodeURIComponent(message);
+    }
+
+    async function showWhatsAppSupport() {
+        var link = document.getElementById("whatsAppSupport");
+        if (!link) return;
+        var url = whatsAppUrl((await storeSettings()).whatsApp);
+        if (!url) return;
+        link.href = url;
+        link.hidden = false;
+    }
+
+    function lineImage(item) {
+        return '<img class="order-line__img" src="' + escapeHtml(item.imageUrl || PLACEHOLDER) + '" alt="" onerror="this.onerror=null;this.src=Rab.placeholderImage()">';
+    }
+
+    // Only paths on this site; anything else could send a signed-in customer to a copy of it.
+    function safeReturnUrl(value) {
+        if (!value) return null;
+        try {
+            var url = new URL(value, window.location.origin);
+            var path = url.pathname + url.search + url.hash;
+            return url.origin === window.location.origin && path.indexOf("//") !== 0 ? path : null;
+        } catch (e) {
+            return null;
+        }
+    }
+
     /* ---------------- boot ---------------- */
     function boot() {
         var page = document.body.getAttribute("data-page") || "";
@@ -431,6 +475,7 @@
 
         renderAccountMenu();
         loadNavCategories();
+        showWhatsAppSupport();
 
         var authRequired = ["/cart", "/wishlist", "/checkout", "/profile"].some(function (prefix) {
             return window.location.pathname === prefix || window.location.pathname.indexOf(prefix + "/") === 0;
@@ -447,7 +492,7 @@
         if (path === "/login" || path === "/register") {
             if (isLoggedIn()) {
                 var params = new URLSearchParams(window.location.search);
-                window.location.href = params.get("returnUrl") || "/";
+                window.location.href = safeReturnUrl(params.get("returnUrl")) || "/";
                 return;
             }
         }
@@ -483,6 +528,10 @@
         requireAdmin: requireAdmin,
         updateCartCount: updateCartCount,
         updateWishlistCount: updateWishlistCount,
-        addToWishlist: addToWishlist
+        addToWishlist: addToWishlist,
+        safeReturnUrl: safeReturnUrl,
+        storeSettings: storeSettings,
+        whatsAppUrl: whatsAppUrl,
+        lineImage: lineImage
     };
 })();

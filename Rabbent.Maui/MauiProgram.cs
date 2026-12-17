@@ -35,6 +35,7 @@ public static class MauiProgram
 		builder.Services.AddSingleton<RabbentMauiAuthenticationStateProvider>();
 		builder.Services.AddSingleton<AuthenticationStateProvider>(sp => sp.GetRequiredService<RabbentMauiAuthenticationStateProvider>());
 		builder.Services.AddSingleton<IApiClient, ApiClient>();
+		builder.Services.AddSingleton<StoreSettingsProvider>();
 		builder.Services.AddSingleton<IAuthenticationService, AuthenticationService>();
 
 #if DEBUG

@@ -90,9 +90,22 @@ public sealed class ApiClient : IApiClient
         await EnsureSuccessAsync(response, cancellationToken);
     }
 
-    public async Task<TResponse?> PostMultipartAsync<TResponse>(string path, MultipartFormDataContent content, CancellationToken cancellationToken = default)
+    public async Task<TResponse?> DeleteAsync<TResponse>(string path, CancellationToken cancellationToken = default)
     {
-        using var request = new HttpRequestMessage(HttpMethod.Post, BuildUri(path));
+        using var response = await SendCoreAsync(HttpMethod.Delete, path, null, cancellationToken);
+        await EnsureSuccessAsync(response, cancellationToken);
+        return response.StatusCode == HttpStatusCode.NoContent ? default : await response.Content.ReadFromJsonAsync<TResponse>(JsonOptions, cancellationToken);
+    }
+
+    public Task<TResponse?> PostMultipartAsync<TResponse>(string path, MultipartFormDataContent content, CancellationToken cancellationToken = default) =>
+        SendMultipartAsync<TResponse>(HttpMethod.Post, path, content, cancellationToken);
+
+    public Task<TResponse?> PutMultipartAsync<TResponse>(string path, MultipartFormDataContent content, CancellationToken cancellationToken = default) =>
+        SendMultipartAsync<TResponse>(HttpMethod.Put, path, content, cancellationToken);
+
+    private async Task<TResponse?> SendMultipartAsync<TResponse>(HttpMethod method, string path, MultipartFormDataContent content, CancellationToken cancellationToken)
+    {
+        using var request = new HttpRequestMessage(method, BuildUri(path));
         request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
         request.Content = content;
         var token = await GetTokenAsync(cancellationToken);
@@ -180,9 +193,8 @@ public sealed class ApiClient : IApiClient
 
         var error = await ReadErrorAsync(response, cancellationToken);
         var statusCode = error.Status > 0 ? error.Status : (int)response.StatusCode;
-        var message = string.IsNullOrWhiteSpace(error.Message)
-            ? response.ReasonPhrase ?? "The API request failed."
-            : error.Message;
+        var message = !string.IsNullOrWhiteSpace(error.Message) ? error.Message
+            : error.Errors?.SelectMany(field => field.Value).FirstOrDefault() ?? response.ReasonPhrase ?? "The API request failed.";
 
         throw new ApiException(statusCode, message, error.TraceId);
     }

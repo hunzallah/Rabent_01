@@ -31,6 +31,7 @@ public sealed class ProductDetails : ProductCard
 {
     public string? Description { get; set; }
     public List<ProductOption> Variants { get; set; } = [];
+    public List<ProductPicture> Images { get; set; } = [];
 }
 
 public sealed class ProductOption
@@ -156,6 +157,8 @@ public sealed class AddressData
     public string? State { get; set; }
     public string? PostalCode { get; set; }
     public string Country { get; set; } = "Pakistan";
+    public double? Latitude { get; set; }
+    public double? Longitude { get; set; }
     public bool IsDefault { get; set; }
 }
 
@@ -170,6 +173,8 @@ public sealed class AddressRequestData
     public string? State { get; set; }
     public string? PostalCode { get; set; }
     public string Country { get; set; } = "Pakistan";
+    public double? Latitude { get; set; }
+    public double? Longitude { get; set; }
     public bool IsDefault { get; set; }
 }
 
@@ -223,6 +228,9 @@ public sealed class OrderDetails : OrderCard
     public string? ShippingAddressLine2 { get; set; }
     public string ShippingCity { get; set; } = string.Empty;
     public string ShippingCountry { get; set; } = string.Empty;
+    public string? DeliveryLocationName { get; set; }
+    public double? Latitude { get; set; }
+    public double? Longitude { get; set; }
     public List<OrderLine> Items { get; set; } = [];
 }
 
@@ -233,6 +241,8 @@ public sealed class CancelOrderData
 
 public sealed class OrderLine
 {
+    public int? ProductId { get; set; }
+    public string? ImageUrl { get; set; }
     public string ProductName { get; set; } = string.Empty;
     public string Size { get; set; } = string.Empty;
     public string Color { get; set; } = string.Empty;

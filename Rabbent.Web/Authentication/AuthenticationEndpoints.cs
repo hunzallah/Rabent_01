@@ -223,9 +223,9 @@ public static class AuthenticationEndpoints
             return "Email must be 160 characters or fewer.";
         }
 
-        if (password.Length is < 6 or > 100)
+        if (password.Length is < 8 or > 100)
         {
-            return "Password must be between 6 and 100 characters.";
+            return "Password must be between 8 and 100 characters.";
         }
 
         if (phone.Length > 30)

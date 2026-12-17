@@ -2,6 +2,7 @@
 @attribute [Authorize]
 @layout CustomerLayout
 @inject IApiClient Api
+@inject ApiOptions Options
 @inject IAuthState AuthState
 
 <PageTitle>Wishlist | RABBENT</PageTitle>
@@ -15,7 +16,7 @@ else
     <div class="rb-product-grid">
         @foreach (var item in _items)
         {
-            <article class="rb-product-card"><a class="rb-product-card__image" href="/product/@item.ProductId"><img src="@(item.ImageUrl ?? "/images/product-placeholder.svg")" alt="@item.ProductName" loading="lazy" /></a><div class="rb-product-card__body"><h2><a href="/product/@item.ProductId">@item.ProductName</a></h2><p class="rb-product-card__price">Rs @item.EffectivePrice.ToString("N0")</p><button class="rb-text-button" @onclick="() => RemoveAsync(item.ProductId)">Remove from wishlist</button></div></article>
+            <article class="rb-product-card"><a class="rb-product-card__image" href="/product/@item.ProductId"><img src="@Options.ImageUrl(item.ImageUrl)" alt="@item.ProductName" loading="lazy" /></a><div class="rb-product-card__body"><h2><a href="/product/@item.ProductId">@item.ProductName</a></h2><p class="rb-product-card__price">Rs @item.EffectivePrice.ToString("N0")</p><button class="rb-text-button" @onclick="() => RemoveAsync(item.ProductId)">Remove from wishlist</button></div></article>
         }
     </div>
 }

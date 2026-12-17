@@ -19,7 +19,7 @@ public sealed class RegisterRequest
     [Required, EmailAddress, MaxLength(160)]
     public string Email { get; set; } = string.Empty;
 
-    [Required, MinLength(6), MaxLength(100)]
+    [Required, MinLength(8), MaxLength(100)]
     public string Password { get; set; } = string.Empty;
 
     [MaxLength(30)]
@@ -66,7 +66,7 @@ public sealed class ChangePasswordRequest
     [Required]
     public string CurrentPassword { get; set; } = string.Empty;
 
-    [Required, MinLength(6), MaxLength(100)]
+    [Required, MinLength(8), MaxLength(100)]
     public string NewPassword { get; set; } = string.Empty;
 }
 

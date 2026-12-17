@@ -1,0 +1,151 @@
+@{
+    Layout = "_AdminLayout";
+    ViewData["Title"] = "Delivery areas";
+    ViewData["Subtitle"] = "Set where you deliver and what each area costs";
+    ViewData["AdminSection"] = "delivery";
+}
+
+<div class="admin-card">
+    <div class="admin-card__head">
+        <h2>Delivery areas</h2>
+        <button class="btn btn-ink btn-sm" id="newAreaBtn"><i class="bi bi-plus-lg me-1"></i>New area</button>
+    </div>
+    <div class="admin-card__body">
+        <p class="text-xs text-muted-soft">Checkout offers active areas only. A changed charge applies to new orders; existing orders keep the charge they were placed with.</p>
+        <div class="admin-table-wrap">
+            <table class="table table-elegant align-middle">
+                <thead><tr><th>Area</th><th>City</th><th>Charge</th><th>Estimated days</th><th>Status</th><th class="text-end">Actions</th></tr></thead>
+                <tbody id="areasBody"><tr><td colspan="6" class="text-center py-4 text-muted-soft">Loading…</td></tr></tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<div class="modal fade" id="areaModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <form id="areaForm">
+                <div class="modal-header">
+                    <h5 class="modal-title" id="areaModalTitle">New delivery area</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="row g-3">
+                        <div class="col-12">
+                            <label class="form-label" for="dName">Area name *</label>
+                            <input class="form-control" id="dName" maxlength="120" required />
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label" for="dCity">City *</label>
+                            <input class="form-control" id="dCity" maxlength="100" required />
+                            <p class="form-text text-muted-soft mb-0">Must match the city customers type in their address.</p>
+                        </div>
+                        <div class="col-sm-6">
+                            <label class="form-label" for="dFee">Delivery charge (Rs) *</label>
+                            <input class="form-control" id="dFee" type="number" min="0" max="100000" step="0.01" required />
+                        </div>
+                        <div class="col-sm-6">
+                            <label class="form-label" for="dDays">Estimated days *</label>
+                            <input class="form-control" id="dDays" type="number" min="0" max="60" required />
+                        </div>
+                        <div class="col-12">
+                            <div class="form-check">
+                                <input class="form-check-input" type="checkbox" id="dActive" checked />
+                                <label class="form-check-label text-xs" for="dActive">Active and offered at checkout</label>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-ghost" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-ink" id="areaSaveBtn">Save area</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        (function () {
+            var areas = [];
+            var editing = null;
+            var field = function (id) { return document.getElementById(id); };
+            var modal = function () { return bootstrap.Modal.getOrCreateInstance(field("areaModal")); };
+
+            async function load() {
+                var body = field("areasBody");
+                try {
+                    areas = await Rab.api("/api/delivery-locations?includeInactive=true");
+                    body.innerHTML = areas.length ? areas.map(function (a) {
+                        return "<tr><td><strong>" + Rab.escapeHtml(a.name) + "</strong></td><td>" + Rab.escapeHtml(a.city) + "</td><td>" + Rab.money(a.deliveryFee) + "</td><td>" + a.estimatedDeliveryDays + "</td>" +
+                            "<td>" + (a.isActive ? '<span class="badge-soft badge-soft--light">Active</span>' : '<span class="badge-soft">Inactive</span>') + "</td>" +
+                            '<td class="text-end"><div class="d-flex justify-content-end gap-1">' +
+                            '<button class="btn btn-sm btn-ghost" data-edit="' + a.id + '">Edit</button>' +
+                            '<button class="btn btn-sm btn-ghost" data-toggle-active="' + a.id + '">' + (a.isActive ? "Deactivate" : "Activate") + "</button>" +
+                            '<button class="btn btn-sm btn-danger-soft" data-delete="' + a.id + '">Delete</button></div></td></tr>';
+                    }).join("") : '<tr><td colspan="6" class="text-center py-4 text-muted-soft">No delivery areas yet. Customers cannot order until you add one.</td></tr>';
+                } catch (e) {
+                    body.innerHTML = '<tr><td colspan="6" class="text-danger py-4">' + Rab.escapeHtml(e.message) + "</td></tr>";
+                }
+            }
+
+            function open(area) {
+                editing = area;
+                field("areaModalTitle").textContent = area ? "Edit delivery area" : "New delivery area";
+                field("dName").value = area ? area.name : "";
+                field("dCity").value = area ? area.city : "";
+                field("dFee").value = area ? area.deliveryFee : "";
+                field("dDays").value = area ? area.estimatedDeliveryDays : "";
+                field("dActive").checked = area ? area.isActive : true;
+                modal().show();
+            }
+
+            function save(area, values) {
+                return area
+                    ? Rab.api("/api/delivery-locations/" + area.id, { method: "PUT", body: values })
+                    : Rab.api("/api/delivery-locations", { method: "POST", body: values });
+            }
+
+            field("newAreaBtn").addEventListener("click", function () { open(null); });
+            field("areasBody").addEventListener("click", async function (ev) {
+                var data = ev.target.dataset;
+                var area = areas.find(function (a) { return String(a.id) === (data.edit || data.toggleActive || data.delete); });
+                if (!area) return;
+                if (data.edit) { open(area); return; }
+                try {
+                    if (data.toggleActive) {
+                        await save(area, Object.assign({}, area, { isActive: !area.isActive }));
+                        Rab.toast(area.isActive ? "Area deactivated." : "Area activated.", "success");
+                    } else {
+                        if (!confirm("Delete this delivery area? Existing orders keep its name and charge.")) return;
+                        await Rab.api("/api/delivery-locations/" + area.id, { method: "DELETE" });
+                        Rab.toast("Area deleted.", "success");
+                    }
+                    load();
+                } catch (e) { Rab.toast(e.message, "error"); }
+            });
+
+            field("areaForm").addEventListener("submit", async function (ev) {
+                ev.preventDefault();
+                var btn = field("areaSaveBtn");
+                btn.disabled = true;
+                try {
+                    await save(editing, {
+                        name: field("dName").value.trim(),
+                        city: field("dCity").value.trim(),
+                        deliveryFee: Number(field("dFee").value),
+                        estimatedDeliveryDays: Number(field("dDays").value),
+                        isActive: field("dActive").checked
+                    });
+                    modal().hide();
+                    Rab.toast("Delivery area saved.", "success");
+                    load();
+                } catch (e) { Rab.toast(e.message, "error"); }
+                finally { btn.disabled = false; }
+            });
+
+            load();
+        })();
+    </script>
+}

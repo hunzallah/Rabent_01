@@ -1253,6 +1253,8 @@ img {
 }
 
 @media (max-width: 560px) {
+    .rb-home-hero { margin-inline: -14px; }
+
     .rb-auth__card {
         padding: 22px;
     }
@@ -1263,3 +1265,31 @@ img {
 .rb-transfer__note { font-size: .86rem; white-space: pre-line; }
 .rb-payment-settings { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); align-items: start; gap: 24px; }
 .rb-receipt-form { margin: 24px 0; }
+
+.rb-delivery-map { height: 320px; z-index: 0; }
+.rb-delivery-map[hidden] { display: none; }
+.rb-map-result { display: block; text-align: left; }
+.rb-map-selection { margin: 0; overflow-wrap: anywhere; }
+.rb-gallery { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
+.rb-gallery__item { width: 74px; aspect-ratio: 4 / 5; padding: 0; border: 1px solid var(--rb-line); background: var(--rb-surface-3); cursor: pointer; }
+.rb-gallery__item[aria-pressed="true"] { border-color: var(--rb-ink); box-shadow: 0 0 0 1px var(--rb-ink); }
+.rb-gallery__item img { width: 100%; height: 100%; object-fit: cover; }
+.rb-order-line__image { width: 56px; aspect-ratio: 4 / 5; object-fit: cover; flex: none; background: var(--rb-surface-3); }
+.rb-order-line:has(.rb-order-line__image) { justify-content: flex-start; gap: 14px; }
+.rb-order-line:has(.rb-order-line__image) > :last-child { margin-left: auto; }
+.rb-image-manager { border: 1px solid var(--rb-line); padding: 16px; display: grid; gap: 12px; grid-column: 1 / -1; min-width: 0; }
+.rb-image-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 14px; }
+.rb-image-tile { position: relative; margin: 0; display: grid; gap: 6px; align-content: start; }
+.rb-image-tile img { width: 100%; aspect-ratio: 4 / 5; object-fit: cover; background: var(--rb-surface-3); }
+.rb-image-tile > .rb-badge { position: absolute; top: 6px; left: 6px; background: var(--rb-surface); }
+.rb-image-tile > .rb-badge + .rb-badge { top: 34px; }
+.rb-image-tile figcaption { display: flex; flex-wrap: wrap; gap: 4px 12px; }
+.rb-image-tile label { cursor: pointer; }
+.rb-image-tile label:focus-within { outline: 2px solid var(--rb-ink); }
+.rb-visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.rb-whatsapp svg { width: 20px; height: 20px; }
+.rb-whatsapp.rb-btn { display: inline-flex; align-items: center; gap: 8px; }
+.rb-whatsapp--floating { position: fixed; right: max(20px, env(safe-area-inset-right)); bottom: max(20px, env(safe-area-inset-bottom)); z-index: 50; display: grid; place-items: center; width: 56px; height: 56px; border-radius: 50%; background: #128c4a; color: #fff; box-shadow: 0 6px 20px rgba(33, 29, 25, .28); }
+.rb-whatsapp--floating:hover, .rb-whatsapp--floating:focus-visible { background: #0d6e3a; color: #fff; }
+.rb-whatsapp--floating svg { width: 28px; height: 28px; }
+@media (max-width: 620px) { .rb-whatsapp--floating { width: 50px; height: 50px; right: 14px; bottom: 14px; } }

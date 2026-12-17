@@ -1,80 +1,97 @@
-let activeMap = null;
+// Delivery map built on Leaflet. The same file is served by the API site (wwwroot) and the shared Blazor UI.
+// "owner" receives invokeMethodAsync("OnMapPinned", latitude, longitude) and ("OnMapFailed").
+const assets = new URL("../lib/leaflet/", import.meta.url).href;
+let leaflet;
+let map;
+let marker;
 
-async function loadGoogleMaps(apiKey) {
-    if (window.google?.maps) return true;
-    if (!apiKey) return false;
+function loadLeaflet() {
+    leaflet ??= new Promise((resolve, reject) => {
+        const style = document.createElement("link");
+        style.rel = "stylesheet";
+        style.href = assets + "leaflet.css";
+        document.head.appendChild(style);
 
-    window.__rabbentMapsPromise ??= new Promise((resolve, reject) => {
-        window.__rabbentMapsReady = () => resolve(true);
         const script = document.createElement("script");
-        script.src = `https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(apiKey)}&callback=__rabbentMapsReady&v=weekly`;
-        script.async = true;
-        script.onerror = () => reject(new Error("Google Maps failed to load."));
+        script.src = assets + "leaflet.js";
+        script.onload = () => {
+            window.L.Icon.Default.imagePath = assets + "images/";
+            resolve(window.L);
+        };
+        script.onerror = () => { leaflet = undefined; reject(new Error("The map could not be loaded.")); };
         document.head.appendChild(script);
     });
-
-    await window.__rabbentMapsPromise;
-    return Boolean(window.google?.maps);
+    return leaflet;
 }
 
-export async function initialize(elementId, apiKey, dotnet) {
+function report(owner, point) {
+    const position = point.wrap();
+    return owner.invokeMethodAsync("OnMapPinned", Number(position.lat.toFixed(6)), Number(position.lng.toFixed(6)));
+}
+
+let mapOwner;
+
+export async function initialize(elementId, settings, owner, latitude, longitude) {
+    const L = await loadLeaflet();
     const element = document.getElementById(elementId);
-    if (!element || !(await loadGoogleMaps(apiKey))) return false;
+    if (!element) return false;
+    disposeMap();
+    mapOwner = owner;
+    map = L.map(element).setView([settings.defaultLatitude, settings.defaultLongitude], settings.defaultZoom);
 
-    const map = new google.maps.Map(element, {
-        center: { lat: 24.8607, lng: 67.0011 },
-        zoom: 12,
-        mapTypeControl: false,
-        streetViewControl: false,
-        fullscreenControl: false
+    let loaded = false;
+    let failed = false;
+    L.tileLayer(settings.tileUrl, { attribution: settings.attribution, maxZoom: settings.maxZoom, referrerPolicy: "strict-origin-when-cross-origin" })
+        .on("tileload", () => { loaded = true; })
+        .on("tileerror", () => {
+            if (loaded || failed) return;
+            failed = true;
+            owner.invokeMethodAsync("OnMapFailed");
+        })
+        .addTo(map);
+
+    map.on("click", event => {
+        place(event.latlng.lat, event.latlng.lng, false);
+        report(owner, event.latlng);
     });
-    const marker = new google.maps.Marker({ map, draggable: true });
-    const geocoder = new google.maps.Geocoder();
-
-    const selectPoint = async (position) => {
-        const latitude = position.lat();
-        const longitude = position.lng();
-        marker.setPosition(position);
-        map.panTo(position);
-        let addressLine = null, city = null, state = null, postalCode = null, country = null;
-        try {
-            const result = await geocoder.geocode({ location: position });
-            const components = result.results?.[0]?.address_components ?? [];
-            const values = new Map();
-            for (const component of components) for (const type of component.types) values.set(type, component.long_name);
-            const streetNumber = values.get("street_number");
-            const route = values.get("route");
-            addressLine = [streetNumber, route].filter(Boolean).join(" ") || result.results?.[0]?.formatted_address || null;
-            city = values.get("locality") || values.get("postal_town") || values.get("sublocality_level_1") || null;
-            state = values.get("administrative_area_level_1") || null;
-            postalCode = values.get("postal_code") || null;
-            country = values.get("country") || null;
-        } catch { /* coordinates remain usable when reverse geocoding is unavailable */ }
-        await dotnet.invokeMethodAsync("SetDeliveryLocation", latitude, longitude, addressLine, city, state, postalCode, country);
-    };
-
-    map.addListener("click", event => selectPoint(event.latLng));
-    marker.addListener("dragend", event => selectPoint(event.latLng));
-    activeMap = { map, marker, selectPoint };
+    if (latitude != null && longitude != null) place(latitude, longitude, true);
     return true;
 }
 
-export async function locate(dotnet) {
-    if (!navigator.geolocation) throw new Error("Geolocation is unavailable.");
-    const position = await new Promise((resolve, reject) => navigator.geolocation.getCurrentPosition(resolve, reject, {
-        enableHighAccuracy: true,
-        timeout: 10000,
-        maximumAge: 60000
-    }));
-    const point = { lat: position.coords.latitude, lng: position.coords.longitude };
-    if (activeMap) {
-        await activeMap.selectPoint(new google.maps.LatLng(point.lat, point.lng));
+export function place(latitude, longitude, zoomIn) {
+    if (!map) return;
+    const point = window.L.latLng(latitude, longitude);
+    if (marker) {
+        marker.setLatLng(point);
     } else {
-        await dotnet.invokeMethodAsync("SetDeliveryLocation", point.lat, point.lng, null, null, null, null, null);
+        marker = window.L.marker(point, { draggable: true, autoPan: true, alt: "Delivery location" }).addTo(map);
+        marker.on("dragend", () => report(mapOwner, marker.getLatLng()));
     }
-    return true;
+    if (zoomIn) map.setView(point, Math.max(map.getZoom(), 16)); else map.panTo(point);
+}
+
+export function clearPin() {
+    marker?.remove();
+    marker = undefined;
+}
+
+// Resolves to [latitude, longitude], or null when the browser has no position or the customer declined.
+export function locate() {
+    return new Promise(resolve => {
+        if (!navigator.geolocation) { resolve(null); return; }
+        navigator.geolocation.getCurrentPosition(
+            position => {
+                const point = [Number(position.coords.latitude.toFixed(6)), Number(position.coords.longitude.toFixed(6))];
+                place(point[0], point[1], true);
+                resolve(point);
+            },
+            () => resolve(null),
+            { enableHighAccuracy: true, timeout: 10000 });
+    });
 }
 
 export function disposeMap() {
-    activeMap = null;
+    map?.remove();
+    map = undefined;
+    marker = undefined;
 }

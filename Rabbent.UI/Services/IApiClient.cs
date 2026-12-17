@@ -14,6 +14,10 @@ public interface IApiClient
 
     Task DeleteAsync(string path, CancellationToken cancellationToken = default);
 
+    /// <summary>Deletes and reads the response body.</summary>
+    Task<TResponse?> DeleteAsync<TResponse>(string path, CancellationToken cancellationToken = default);
+
+    Task<TResponse?> PutMultipartAsync<TResponse>(string path, MultipartFormDataContent content, CancellationToken cancellationToken = default);
     Task<TResponse?> PostMultipartAsync<TResponse>(string path, MultipartFormDataContent content, CancellationToken cancellationToken = default);
     Task<(byte[] Content, string ContentType, string? FileName)> GetBytesAsync(string path, CancellationToken cancellationToken = default);
 }

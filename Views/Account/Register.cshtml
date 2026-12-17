@@ -35,7 +35,7 @@
                     </div>
                     <div class="col-sm-6">
                         <label class="form-label" for="regPassword">Password</label>
-                        <input type="password" class="form-control" id="regPassword" placeholder="At least 6 characters" required minlength="6" maxlength="100" autocomplete="new-password" />
+                        <input type="password" class="form-control" id="regPassword" placeholder="at least 8 characters" required minlength="8" maxlength="100" autocomplete="new-password" />
                     </div>
                 </div>
                 <button class="btn btn-ink w-100 mt-4" type="submit" id="registerSubmit">Create account</button>
@@ -66,8 +66,8 @@
                     errorBox.innerHTML = '<div class="alert-elegant error mb-3">Please complete all required fields.</div>';
                     return;
                 }
-                if (payload.password.length < 6) {
-                    errorBox.innerHTML = '<div class="alert-elegant error mb-3">Password must be at least 6 characters.</div>';
+                if (payload.password.length < 8) {
+                    errorBox.innerHTML = '<div class="alert-elegant error mb-3">Password must be at least 8 characters.</div>';
                     return;
                 }
                 btn.disabled = true;

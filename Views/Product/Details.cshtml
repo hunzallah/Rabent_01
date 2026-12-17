@@ -36,6 +36,7 @@
                 <div class="pd-gallery">
                     <img id="productImage2" src="" alt="Product" />
                 </div>
+                <div class="pd-thumbs" id="productThumbs" role="group" aria-label="More pictures" hidden></div>
             </div>
             <div class="col-lg-6">
                 <div class="pd-info">
@@ -254,6 +255,18 @@
                 var img = product.imageUrl || Rab.placeholderImage();
                 document.getElementById("productImage2").src = img;
                 document.getElementById("productImage2").alt = product.name;
+                var thumbs = document.getElementById("productThumbs");
+                var images = product.images || [];
+                thumbs.hidden = images.length < 2;
+                thumbs.innerHTML = images.map(function (image, index) {
+                    return '<button type="button" aria-label="Show picture ' + (index + 1) + '" aria-pressed="' + (image.url === product.imageUrl) + '"><img src="' + Rab.escapeHtml(image.url) + '" alt="" loading="lazy"></button>';
+                }).join("");
+                thumbs.querySelectorAll("button").forEach(function (button, index) {
+                    button.addEventListener("click", function () {
+                        document.getElementById("productImage2").src = images[index].url;
+                        thumbs.querySelectorAll("button").forEach(function (other) { other.setAttribute("aria-pressed", String(other === button)); });
+                    });
+                });
                 document.getElementById("productBrand").textContent = product.brand || "RABBENT";
                 document.getElementById("productName").textContent = product.name;
                 document.getElementById("productDescription").textContent = product.description || "Considered everyday essential.";

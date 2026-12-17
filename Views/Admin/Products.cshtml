@@ -65,8 +65,14 @@
                             <input class="form-control" id="pDiscountPrice" type="number" min="0.01" step="0.01" />
                         </div>
                         <div class="col-12">
-                            <label class="form-label" for="pImageUrl">Image URL</label>
+                            <label class="form-label" for="pImageUrl">Main image URL (optional; or upload below)</label>
                             <input class="form-control" id="pImageUrl" maxlength="500" placeholder="https://…" />
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label" for="pFiles">Product images from this computer</label>
+                            <input class="form-control" type="file" id="pFiles" multiple accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp" />
+                            <p class="form-text text-muted-soft mb-2">JPG, PNG or WEBP, up to 5 MB each and 10 per product. New pictures are uploaded when you save.</p>
+                            <div class="image-grid" id="pImages"></div>
                         </div>
                         <div class="col-12">
                             <label class="form-label" for="pDescription">Description</label>
@@ -155,6 +161,10 @@
             var editingVariant = null;
             var productModal = null;
             var variantModal = null;
+            var MAX_IMAGES = 10;
+            var images = [];        // saved on the server
+            var addedFiles = [];    // chosen, uploaded on save: { file, preview }
+            var replacements = {};  // image id -> { file, preview }
 
             function getModals() {
                 if (!productModal) productModal = new bootstrap.Modal(document.getElementById("productModal"));
@@ -177,7 +187,7 @@
                 tbody.innerHTML = '<tr><td colspan="6" class="text-center py-4 text-muted-soft">Loading…</td></tr>';
                 var search = document.getElementById("productSearch").value.trim();
                 var status = document.getElementById("productStatusFilter").value;
-                var params = "?page=1&pageSize=100" + (search ? "&search=" + encodeURIComponent(search) : "") + (status ? "&isActive=" + status : "");
+                var params = "?page=1&pageSize=200" + (search ? "&search=" + encodeURIComponent(search) : "") + (status ? "&isActive=" + status : "");
                 try {
                     var data = await Rab.api("/api/products" + params);
                     var items = data.items || [];
@@ -203,7 +213,11 @@
                     }).join("");
 
                     tbody.querySelectorAll("[data-edit]").forEach(function (btn) {
-                        btn.addEventListener("click", function () { openEdit(items.find(function (x) { return x.id === Number(btn.getAttribute("data-edit")); })); });
+                        btn.addEventListener("click", async function () {
+                            // The list leaves out the description and gallery; saving from it would erase them.
+                            try { openEdit(await Rab.api("/api/products/" + btn.getAttribute("data-edit"))); }
+                            catch (e) { Rab.toast(e.message, "error"); }
+                        });
                     });
                     tbody.querySelectorAll("[data-variants]").forEach(function (btn) {
                         btn.addEventListener("click", function () {
@@ -219,10 +233,91 @@
                 }
             }
 
+            /* ---------- images ---------- */
+            function setImages(list) {
+                images = list || [];
+                var main = images.find(function (i) { return i.isPrimary; });
+                document.getElementById("pImageUrl").value = main ? main.url : "";
+                renderImages();
+            }
+
+            function pick(file) {
+                var problem = !/\.(jpe?g|png|webp)$/i.test(file.name) ? file.name + " is not a JPG, PNG or WEBP image."
+                    : !file.size || file.size > 5 * 1024 * 1024 ? file.name + " is empty or larger than 5 MB."
+                    : null;
+                if (problem) { Rab.toast(problem, "error"); return null; }
+                return { file: file, preview: URL.createObjectURL(file) };
+            }
+
+            function renderImages() {
+                document.getElementById("pImages").innerHTML = images.map(function (image) {
+                    var replacement = replacements[image.id];
+                    return '<figure class="image-tile" data-image="' + image.id + '"><img src="' + Rab.escapeHtml(replacement ? replacement.preview : image.url) + '" alt="">' +
+                        (image.isPrimary ? '<span class="badge-soft">Main</span>' : "") + (replacement ? '<span class="badge-soft badge-soft--light">Replaces on save</span>' : "") + "<figcaption>" +
+                        (image.isPrimary ? "" : '<button type="button" data-act="main">Make main</button>') +
+                        '<label>Replace<input type="file" class="visually-hidden" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp"></label>' +
+                        '<button type="button" data-act="delete">Delete</button></figcaption></figure>';
+                }).join("") + addedFiles.map(function (added, index) {
+                    return '<figure class="image-tile" data-added="' + index + '"><img src="' + added.preview + '" alt=""><span class="badge-soft badge-soft--light">New</span><figcaption><button type="button" data-act="remove">Remove</button></figcaption></figure>';
+                }).join("");
+            }
+
+            async function imageAction(request) {
+                try { setImages(await request); loadProducts(); }
+                catch (e) { Rab.toast(e.message, "error"); }
+            }
+
+            document.getElementById("pImages").addEventListener("click", function (ev) {
+                var act = ev.target.getAttribute("data-act");
+                if (!act) return;
+                var tile = ev.target.closest(".image-tile");
+                if (act === "remove") { addedFiles.splice(Number(tile.getAttribute("data-added")), 1); renderImages(); return; }
+                var id = tile.getAttribute("data-image");
+                var url = "/api/products/" + editingProduct.id + "/images/" + id;
+                if (act === "main") imageAction(Rab.api(url + "/primary", { method: "PUT" }));
+                else if (confirm("Delete this image? This cannot be undone.")) {
+                    delete replacements[id];
+                    imageAction(Rab.api(url, { method: "DELETE" }));
+                }
+            });
+            document.getElementById("pImages").addEventListener("change", function (ev) {
+                var chosen = ev.target.files && ev.target.files[0] && pick(ev.target.files[0]);
+                if (!chosen) return;
+                replacements[ev.target.closest(".image-tile").getAttribute("data-image")] = chosen;
+                renderImages();
+            });
+            document.getElementById("pFiles").addEventListener("change", function () {
+                var files = Array.from(this.files);
+                this.value = "";
+                if (images.length + addedFiles.length + files.length > MAX_IMAGES) {
+                    Rab.toast("A product can have at most " + MAX_IMAGES + " images.", "error");
+                    return;
+                }
+                addedFiles = addedFiles.concat(files.map(pick).filter(Boolean));
+                renderImages();
+            });
+
+            async function uploadImages(productId) {
+                for (var id of Object.keys(replacements)) {
+                    var one = new FormData();
+                    one.append("file", replacements[id].file);
+                    images = await Rab.api("/api/products/" + productId + "/images/" + id, { method: "PUT", body: one });
+                    delete replacements[id];
+                }
+                if (addedFiles.length) {
+                    var form = new FormData();
+                    addedFiles.forEach(function (added) { form.append("files", added.file); });
+                    images = await Rab.api("/api/products/" + productId + "/images", { method: "POST", body: form });
+                    addedFiles = [];
+                }
+            }
+
             function openNew() {
                 getModals();
+                addedFiles = []; replacements = {};
                 editingProduct = null;
                 document.getElementById("productForm").reset();
+                setImages([]);
                 document.getElementById("productModalTitle").textContent = "New product";
                 document.getElementById("pIsActive").checked = true;
                 document.getElementById("productSaveBtn").textContent = "Create product";
@@ -233,7 +328,9 @@
             function openEdit(product) {
                 if (!product) return;
                 getModals();
+                addedFiles = []; replacements = {};
                 editingProduct = product;
+                setImages(product.images);
                 document.getElementById("productModalTitle").textContent = "Edit product";
                 document.getElementById("productSaveBtn").textContent = "Save changes";
                 document.getElementById("pName").value = product.name;
@@ -263,16 +360,23 @@
                 };
                 btn.disabled = true;
                 try {
-                    if (editingProduct) {
-                        await Rab.api("/api/products/" + editingProduct.id, { method: "PUT", body: payload });
-                        Rab.toast("Product updated.", "success");
-                        productModal.hide();
+                    var isNew = !editingProduct;
+                    if (isNew) {
+                        // From here on the product exists, so a failed upload is retried on it instead of creating it twice.
+                        editingProduct = await Rab.api("/api/products", { method: "POST", body: payload });
+                        document.getElementById("productSaveBtn").textContent = "Save changes";
                     } else {
-                        var created = await Rab.api("/api/products", { method: "POST", body: payload });
-                        Rab.toast("Product created. Add variants to set stock.", "success");
-                        productModal.hide();
-                        openVariants(created.id, created.name);
+                        await Rab.api("/api/products/" + editingProduct.id, { method: "PUT", body: payload });
                     }
+                    try { await uploadImages(editingProduct.id); }
+                    catch (e) {
+                        setImages(images);
+                        loadProducts();
+                        throw { message: "The product is saved, but its images are not: " + e.message };
+                    }
+                    productModal.hide();
+                    Rab.toast(isNew ? "Product created. Add variants to set stock." : "Product updated.", "success");
+                    if (isNew) openVariants(editingProduct.id, editingProduct.name);
                     loadProducts();
                 } catch (e) {
                     Rab.toast(e.message, "error");
