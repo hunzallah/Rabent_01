@@ -1,10 +1,18 @@
 # Payment correction report
 
-Date: 18 December 2026. Baseline commit: `75afe5e`. The changes below are in the working tree and **not committed**.
+Date: 18 December 2026. Baseline commit: `75afe5e`.
+
+The changes below are **committed** on `master`:
+
+- Commit: `2b69af1ea166bebb133508a17f74495a4d939ac4`
+- Message: `Complete payment correction and migration preservation`
+- The working tree was clean after the commit.
 
 ## Before you start the API
 
-The API applies pending migrations when it starts. Your development configuration points at `RabbentDb`, so **the next normal API start will migrate `RabbentDb`**. Back it up first. Nothing in this phase ran against it.
+**`RabbentDb` has not yet been migrated and must be backed up before any normal API start.**
+
+The API applies pending migrations when it starts. Your development configuration points at `RabbentDb`, so **the next normal API start will migrate `RabbentDb`**. Nothing in this phase ran against it.
 
 ## Payment statuses
 
@@ -52,7 +60,7 @@ Checkout failed with a database conflict whenever **Save this address** was tick
 - The account holder, number, instructions and exact amount are shown together.
 - If the upload fails after the order is saved, the customer goes to the order page, which says the receipt was not received and offers the form again.
 - Order history and confirmation show the payment status and rejection reason.
-- Garbled characters are fixed in Checkout, Order Confirmation, Cart and MAUI Account.
+- Garbled characters are fixed on four pages: Checkout, Order Confirmation, Cart and MAUI Account.
 
 ## Admin payment settings
 
@@ -90,7 +98,7 @@ Two migrations are not yet applied to `RabbentDb`, according to the earlier audi
 - `Rabbent.UI/Components/Pages/PaymentSettings.razor`
 - `Rabbent.UI/Components/ReceiptForm.razor`, `TransferAccount.razor`
 - `Rabbent.UI/Models/PaymentDisplay.cs`, `Rabbent.UI/Services/ReceiptUpload.cs`
-- `PAYMENT_CORRECTION_REPORT.md`, `PAYMENT_CORRECTION_TEST_REPORT.md`, `FINAL_PROJECT_STATUS.md`
+- `PAYMENT_CORRECTION_REPORT.md`, `PAYMENT_CORRECTION_TEST_REPORT.md`, `MIGRATION_DATA_PRESERVATION_REPORT.md`, `FINAL_PROJECT_STATUS.md`
 
 **Modified**
 

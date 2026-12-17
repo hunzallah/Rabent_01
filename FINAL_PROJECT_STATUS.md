@@ -4,7 +4,14 @@ Date: 18 December 2026. Where older status documents disagree with this one, use
 
 ## Summary
 
-The payment correction phase is complete and tested on disposable databases. **The project is not ready for production**; the blockers are below.
+The payment correction phase is complete, tested on disposable databases and committed. **The project is not ready for production**; the blockers are below.
+
+- Commit: `2b69af1ea166bebb133508a17f74495a4d939ac4` on `master`
+- Message: `Complete payment correction and migration preservation`
+- The working tree was clean after the commit.
+- The work includes garbled-character fixes on four pages: Checkout, Order Confirmation, Cart and MAUI Account.
+
+**`RabbentDb` has not yet been migrated.** Back it up before any normal API start, because the API applies both payment migrations at startup.
 
 | Area | Status |
 |---|---|
@@ -37,6 +44,6 @@ The payment correction phase is complete and tested on disposable databases. **T
 
 ## Next step
 
-Review and commit the payment changes, then rehearse the upgrade on a restored copy using `MIGRATION_DATA_PRESERVATION_REPORT.md`.
+Back up `RabbentDb`, then rehearse the upgrade on a restored copy using `MIGRATION_DATA_PRESERVATION_REPORT.md`. Do not start the API normally before the backup exists.
 
 Details: `PAYMENT_CORRECTION_REPORT.md` and `PAYMENT_CORRECTION_TEST_REPORT.md`.
