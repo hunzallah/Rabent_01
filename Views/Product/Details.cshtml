@@ -1,0 +1,401 @@
+@{
+    ViewData["Title"] = "Product";
+    ViewData["Page"] = "product";
+}
+
+<section class="section-sm" style="padding-top:2.5rem">
+    <div class="container-xl">
+        <div class="breadcrumb-line">
+            <a href="/">Home</a> &nbsp;/&nbsp; <a href="/shop">Shop</a> <span id="crumbCategory"></span> &nbsp;/&nbsp; <span id="crumbName">Product</span>
+        </div>
+
+        <div id="productError"></div>
+
+        <div class="row g-4" id="productWrap">
+            <div class="col-lg-6">
+                <div class="pd-gallery">
+                    <img id="productImage" src="" alt="Product" />
+                </div>
+            </div>
+            <div class="col-lg-6">
+                <div class="pd-info">
+                    <div class="skeleton" style="height:14px;width:120px;margin-bottom:.8rem"></div>
+                    <div class="skeleton" style="height:40px;width:70%;margin-bottom:.8rem"></div>
+                    <div class="skeleton" style="height:20px;width:40%;margin-bottom:1rem"></div>
+                    <div class="skeleton" style="height:80px;width:100%"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+</section>
+
+<section class="section-sm pt-0" id="productDetailSection" hidden>
+    <div class="container-xl">
+        <div class="row g-4">
+            <div class="col-lg-6">
+                <div class="pd-gallery">
+                    <img id="productImage2" src="" alt="Product" />
+                </div>
+            </div>
+            <div class="col-lg-6">
+                <div class="pd-info">
+                    <span class="eyebrow" id="productBrand">RABBENT</span>
+                    <h1 id="productName">Product</h1>
+                    <div class="d-flex align-items-center gap-3">
+                        <div id="productRating"></div>
+                        <span class="text-xs text-muted-soft" id="productReviewCount"></span>
+                    </div>
+
+                    <div class="pd-price">
+                        <span id="productPrice"></span>
+                        <del id="productCompare" hidden></del>
+                        <span class="badge-soft badge-soft--sale" id="productSaleBadge" hidden>Sale</span>
+                    </div>
+
+                    <p class="pd-desc" id="productDescription"></p>
+
+                    <div class="option-block">
+                        <div class="option-head">
+                            <strong>Colour</strong>
+                            <span id="selectedColorLabel"></span>
+                        </div>
+                        <div class="color-options" id="colorOptions"></div>
+                    </div>
+
+                    <div class="option-block">
+                        <div class="option-head">
+                            <strong>Size</strong>
+                            <span id="stockLabel"></span>
+                        </div>
+                        <div class="size-options" id="sizeOptions"></div>
+                    </div>
+
+                    <div class="option-block">
+                        <div class="option-head"><strong>Quantity</strong></div>
+                        <div class="qty-stepper">
+                            <button type="button" id="qtyMinus" aria-label="Decrease quantity"><i class="bi bi-dash"></i></button>
+                            <input type="number" id="qtyInput" value="1" min="1" />
+                            <button type="button" id="qtyPlus" aria-label="Increase quantity"><i class="bi bi-plus"></i></button>
+                        </div>
+                    </div>
+
+                    <div class="pd-actions">
+                        <button type="button" class="btn btn-ink" id="addToCartBtn"><i class="bi bi-bag me-2"></i>Add to bag</button>
+                        <button type="button" class="btn btn-outline-ink" id="wishlistBtn"><i class="bi bi-heart me-2"></i>Wishlist</button>
+                    </div>
+
+                    <div class="pd-meta">
+                        <div><strong>SKU</strong><span id="productSku">—</span></div>
+                        <div><strong>Category</strong><span id="productCategory">—</span></div>
+                        <div><strong>Delivery</strong><span>2&ndash;5 business days &middot; Cash on delivery</span></div>
+                        <div><strong>Returns</strong><span>14-day easy returns on unworn pieces</span></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</section>
+
+<section class="section-sm" id="tabsSection" hidden>
+    <div class="container-xl">
+        <ul class="nav nav-tabs nav-tabs-elegant" role="tablist">
+            <li class="nav-item" role="presentation">
+                <button class="nav-link active" data-bs-toggle="tab" data-bs-target="#tabDetails" type="button" role="tab">Details</button>
+            </li>
+            <li class="nav-item" role="presentation">
+                <button class="nav-link" data-bs-toggle="tab" data-bs-target="#tabReviews" type="button" role="tab">Reviews</button>
+            </li>
+        </ul>
+        <div class="tab-content pt-4">
+            <div class="tab-pane fade show active" id="tabDetails" role="tabpanel">
+                <div class="row">
+                    <div class="col-lg-8">
+                        <p class="text-muted-soft" id="tabDescription"></p>
+                        <ul class="text-muted-soft text-xs" style="line-height:2">
+                            <li>Considered fit &mdash; true to size</li>
+                            <li>Quality checked before dispatch</li>
+                            <li>Ships from our local studio</li>
+                        </ul>
+                    </div>
+                </div>
+            </div>
+            <div class="tab-pane fade" id="tabReviews" role="tabpanel">
+                <div class="row g-4">
+                    <div class="col-lg-7">
+                        <div id="reviewsList"></div>
+                    </div>
+                    <div class="col-lg-5">
+                        <div class="card-elegant p-4">
+                            <h3 style="font-size:1.5rem">Write a review</h3>
+                            <p class="text-xs text-muted-soft mb-3">Reviews are available to verified purchasers and appear once approved.</p>
+                            <form id="reviewForm">
+                                <div class="mb-3">
+                                    <label class="form-label" for="reviewRating">Rating</label>
+                                    <select class="form-select" id="reviewRating" required>
+                                        <option value="5">5 &mdash; Excellent</option>
+                                        <option value="4">4 &mdash; Very good</option>
+                                        <option value="3">3 &mdash; Good</option>
+                                        <option value="2">2 &mdash; Fair</option>
+                                        <option value="1">1 &mdash; Poor</option>
+                                    </select>
+                                </div>
+                                <div class="mb-3">
+                                    <label class="form-label" for="reviewComment">Your review</label>
+                                    <textarea class="form-control" id="reviewComment" rows="4" maxlength="1200" placeholder="Share your thoughts on the fit and fabric"></textarea>
+                                </div>
+                                <button class="btn btn-ink w-100" type="submit" id="reviewSubmitBtn">Submit review</button>
+                                <p class="text-xs text-muted-soft mt-3 mb-0" id="reviewHint"></p>
+                            </form>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</section>
+
+<section class="section" id="relatedSection" hidden>
+    <div class="container-xl">
+        <div class="section-head">
+            <div>
+                <span class="eyebrow">Complete the look</span>
+                <h2>You may also like</h2>
+            </div>
+            <a class="link-arrow" href="/shop">Shop all</a>
+        </div>
+        <div class="product-grid" id="relatedGrid"></div>
+    </div>
+</section>
+
+@section Scripts {
+    <script>
+        var PRODUCT_ID = @ViewBag.ProductId;
+        (function () {
+            var product = null;
+            var selectedColor = null;
+            var selectedSize = null;
+            var selectedVariant = null;
+
+            function unique(arr) {
+                return arr.filter(function (v, i) { return arr.indexOf(v) === i; });
+            }
+
+            function findVariant() {
+                selectedVariant = (product.variants || []).find(function (v) {
+                    return v.color === selectedColor && v.size === selectedSize && v.isActive;
+                }) || null;
+                var qtyInput = document.getElementById("qtyInput");
+                var stock = selectedVariant ? selectedVariant.stockQuantity : 0;
+                qtyInput.max = Math.max(1, stock);
+                if (Number(qtyInput.value) > stock) qtyInput.value = Math.max(1, stock);
+                document.getElementById("stockLabel").innerHTML = selectedVariant
+                    ? (selectedVariant.inStock
+                        ? '<span class="text-success-soft">In stock &middot; ' + stock + " available</span>"
+                        : '<span class="text-sale">Out of stock</span>')
+                    : '<span class="text-muted-soft">Select a size</span>';
+                document.getElementById("productSku").textContent = selectedVariant ? selectedVariant.sku : "—";
+                var btn = document.getElementById("addToCartBtn");
+                btn.disabled = !selectedVariant || !selectedVariant.inStock;
+            }
+
+            function renderColors() {
+                var variants = (product.variants || []).filter(function (v) { return v.isActive; });
+                var colors = unique(variants.map(function (v) { return v.color; }));
+                var wrap = document.getElementById("colorOptions");
+                if (!colors.length) { wrap.innerHTML = '<span class="text-xs text-muted-soft">No variants available</span>'; return; }
+                if (!selectedColor) selectedColor = colors[0];
+                wrap.innerHTML = colors.map(function (c) {
+                    return '<button type="button" class="color-option ' + (c === selectedColor ? "active" : "") + '" data-color="' + Rab.escapeHtml(c) + '">' + Rab.escapeHtml(c) + "</button>";
+                }).join("");
+                document.getElementById("selectedColorLabel").textContent = selectedColor;
+                wrap.querySelectorAll("button").forEach(function (btn) {
+                    btn.addEventListener("click", function () {
+                        selectedColor = btn.getAttribute("data-color");
+                        renderColors();
+                        renderSizes();
+                    });
+                });
+            }
+
+            function renderSizes() {
+                var variants = (product.variants || []).filter(function (v) {
+                    return v.isActive && v.color === selectedColor;
+                });
+                var wrap = document.getElementById("sizeOptions");
+                if (!variants.length) {
+                    wrap.innerHTML = '<span class="text-xs text-muted-soft">No sizes in this colour</span>';
+                    selectedSize = null;
+                    findVariant();
+                    return;
+                }
+                var inStockSizes = variants.filter(function (v) { return v.inStock; }).map(function (v) { return v.size; });
+                if (selectedSize && !variants.some(function (v) { return v.size === selectedSize; })) selectedSize = null;
+                if (!selectedSize) selectedSize = inStockSizes[0] || variants[0].size;
+                wrap.innerHTML = variants.map(function (v) {
+                    var cls = "size-option" + (v.size === selectedSize ? " active" : "");
+                    if (!v.inStock) cls += " disabled";
+                    return '<button type="button" class="' + cls + '" data-size="' + Rab.escapeHtml(v.size) + '" ' + (!v.inStock ? "disabled" : "") + ">" + Rab.escapeHtml(v.size) + "</button>";
+                }).join("");
+                wrap.querySelectorAll("button").forEach(function (btn) {
+                    btn.addEventListener("click", function () {
+                        selectedSize = btn.getAttribute("data-size");
+                        renderSizes();
+                    });
+                });
+                findVariant();
+            }
+
+            function renderProduct() {
+                document.getElementById("productDetailSection").hidden = false;
+                document.getElementById("tabsSection").hidden = false;
+                document.getElementById("productWrap").hidden = true;
+                document.title = product.name + " · RABBENT";
+
+                var img = product.imageUrl || Rab.placeholderImage();
+                document.getElementById("productImage2").src = img;
+                document.getElementById("productImage2").alt = product.name;
+                document.getElementById("productBrand").textContent = product.brand || "RABBENT";
+                document.getElementById("productName").textContent = product.name;
+                document.getElementById("productDescription").textContent = product.description || "Considered everyday essential.";
+                document.getElementById("tabDescription").textContent = product.description || "";
+                document.getElementById("productPrice").textContent = Rab.money(product.effectivePrice);
+                document.getElementById("productCategory").textContent = product.categoryName || "—";
+                document.getElementById("crumbName").textContent = product.name;
+                document.getElementById("crumbCategory").innerHTML = product.categoryName
+                    ? ' &nbsp;/&nbsp; <a href="/shop?category=' + product.categoryId + '">' + Rab.escapeHtml(product.categoryName) + "</a>"
+                    : "";
+                document.getElementById("productRating").innerHTML = Rab.stars(product.averageRating);
+                document.getElementById("productReviewCount").textContent = product.reviewCount
+                    ? product.reviewCount + " review" + (product.reviewCount === 1 ? "" : "s")
+                    : "No reviews yet";
+
+                if (product.discountPrice && product.discountPrice < product.price) {
+                    var compare = document.getElementById("productCompare");
+                    compare.hidden = false;
+                    compare.textContent = Rab.money(product.price);
+                    document.getElementById("productSaleBadge").hidden = false;
+                }
+
+                renderColors();
+                renderSizes();
+
+                var hint = document.getElementById("reviewHint");
+                hint.textContent = Rab.isLoggedIn()
+                    ? "Only customers who have purchased this piece can submit a review."
+                    : "Sign in to write a review.";
+
+                loadRelated();
+                loadReviews();
+            }
+
+            async function loadRelated() {
+                try {
+                    var data = await Rab.api("/api/products?categoryId=" + product.categoryId + "&pageSize=8");
+                    var items = (data.items || []).filter(function (p) { return p.id !== product.id; }).slice(0, 4);
+                    if (!items.length) return;
+                    document.getElementById("relatedSection").hidden = false;
+                    document.getElementById("relatedGrid").innerHTML = items.map(Rab.productCard).join("");
+                } catch (e) { /* silent */ }
+            }
+
+            async function loadReviews() {
+                var list = document.getElementById("reviewsList");
+                try {
+                    var data = await Rab.api("/api/reviews/product/" + product.id + "?pageSize=20");
+                    var items = data.items || [];
+                    if (!items.length) {
+                        list.innerHTML = '<div class="text-muted-soft text-xs py-4">No approved reviews yet. Be the first to share your thoughts.</div>';
+                        return;
+                    }
+                    list.innerHTML = items.map(function (r) {
+                        return '<div class="review-card">' +
+                            '<div class="review-card__head">' +
+                                '<div><div class="review-card__name">' + Rab.escapeHtml(r.userName) + "</div>" +
+                                '<div class="review-card__date">' + Rab.formatDate(r.createdAt) + "</div></div>" +
+                                Rab.stars(r.rating) +
+                            "</div>" +
+                            (r.comment ? '<p class="mt-2 mb-0 text-muted-soft text-xs">' + Rab.escapeHtml(r.comment) + "</p>" : "") +
+                            "</div>";
+                    }).join("");
+                } catch (e) {
+                    list.innerHTML = '<div class="text-muted-soft text-xs">Unable to load reviews.</div>';
+                }
+            }
+
+            document.getElementById("qtyMinus").addEventListener("click", function () {
+                var input = document.getElementById("qtyInput");
+                input.value = Math.max(1, Number(input.value) - 1);
+            });
+            document.getElementById("qtyPlus").addEventListener("click", function () {
+                var input = document.getElementById("qtyInput");
+                var max = Number(input.max || 1);
+                input.value = Math.min(max, Number(input.value) + 1);
+            });
+
+            document.getElementById("addToCartBtn").addEventListener("click", async function () {
+                if (!selectedVariant) return;
+                if (!Rab.isLoggedIn()) {
+                    window.location.href = "/login?returnUrl=" + encodeURIComponent(window.location.pathname);
+                    return;
+                }
+                var btn = this;
+                btn.disabled = true;
+                try {
+                    await Rab.api("/api/cart/items", {
+                        method: "POST",
+                        body: { productVariantId: selectedVariant.id, quantity: Number(document.getElementById("qtyInput").value) }
+                    });
+                    Rab.toast("Added to your bag.", "success");
+                    Rab.updateCartCount();
+                } catch (e) {
+                    Rab.toast(e.message, "error");
+                } finally {
+                    btn.disabled = false;
+                    findVariant();
+                }
+            });
+
+            document.getElementById("wishlistBtn").addEventListener("click", function () {
+                Rab.addToWishlist(product.id);
+            });
+
+            document.getElementById("reviewForm").addEventListener("submit", async function (ev) {
+                ev.preventDefault();
+                if (!Rab.isLoggedIn()) {
+                    window.location.href = "/login?returnUrl=" + encodeURIComponent(window.location.pathname);
+                    return;
+                }
+                var btn = document.getElementById("reviewSubmitBtn");
+                btn.disabled = true;
+                try {
+                    await Rab.api("/api/reviews", {
+                        method: "POST",
+                        body: {
+                            productId: product.id,
+                            rating: Number(document.getElementById("reviewRating").value),
+                            comment: document.getElementById("reviewComment").value
+                        }
+                    });
+                    Rab.toast("Thank you — your review is awaiting approval.", "success");
+                    document.getElementById("reviewForm").reset();
+                } catch (e) {
+                    Rab.toast(e.message, "error");
+                } finally {
+                    btn.disabled = false;
+                }
+            });
+
+            Rab.api("/api/products/" + PRODUCT_ID)
+                .then(function (data) {
+                    product = data;
+                    renderProduct();
+                })
+                .catch(function (e) {
+                    document.getElementById("productWrap").hidden = true;
+                    document.getElementById("productError").innerHTML =
+                        '<div class="empty-state"><i class="bi bi-bag-x"></i><h3>Product unavailable</h3><p>' +
+                        Rab.escapeHtml(e.message) + '</p><a class="btn btn-ink" href="/shop">Back to shop</a></div>';
+                });
+        })();
+    </script>
+}

@@ -1,0 +1,98 @@
+@{
+    Layout = "_AdminLayout";
+    ViewData["Title"] = "Inventory";
+    ViewData["Subtitle"] = "Monitor stock levels and replenish variants";
+    ViewData["AdminSection"] = "inventory";
+}
+
+<div class="admin-card">
+    <div class="admin-card__head">
+        <h2>Stock levels</h2>
+        <button class="btn btn-ghost btn-sm" id="refreshInventory">Refresh</button>
+    </div>
+    <div class="admin-card__body">
+        <div class="filter-bar">
+            <input class="form-control" id="inventorySearch" placeholder="Search product, SKU, size, colour" />
+            <div class="form-check form-switch d-flex align-items-center gap-2 ps-0">
+                <input class="form-check-input ms-0" type="checkbox" id="lowStockOnly" />
+                <label class="form-check-label text-xs" for="lowStockOnly">Low stock only</label>
+            </div>
+        </div>
+        <div id="inventoryError"></div>
+        <div class="admin-table-wrap">
+            <table class="table table-elegant align-middle">
+                <thead><tr><th>Product</th><th>SKU</th><th>Variant</th><th>Quantity</th><th>Low at</th><th>Status</th><th class="text-end">Update</th></tr></thead>
+                <tbody id="inventoryBody"><tr><td colspan="7" class="text-center py-4 text-muted-soft">Loading…</td></tr></tbody>
+            </table>
+        </div>
+        <div class="pager" id="inventoryPager"></div>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        (function () {
+            var page = 1;
+
+            async function load(p) {
+                page = p || page;
+                var body = document.getElementById("inventoryBody");
+                body.innerHTML = '<tr><td colspan="7" class="text-center py-4 text-muted-soft">Loading…</td></tr>';
+                var search = document.getElementById("inventorySearch").value.trim();
+                var low = document.getElementById("lowStockOnly").checked;
+                var params = "?page=" + page + "&pageSize=20" + (search ? "&search=" + encodeURIComponent(search) : "") + (low ? "&lowStockOnly=true" : "");
+                try {
+                    var data = await Rab.api("/api/inventory" + params);
+                    var items = data.items || [];
+                    if (!items.length) {
+                        body.innerHTML = '<tr><td colspan="7" class="text-center py-4 text-muted-soft">No inventory records found.</td></tr>';
+                        document.getElementById("inventoryPager").innerHTML = "";
+                        return;
+                    }
+                    body.innerHTML = items.map(function (i) {
+                        return "<tr>" +
+                            "<td><strong>" + Rab.escapeHtml(i.productName) + "</strong></td>" +
+                            "<td><code>" + Rab.escapeHtml(i.sku) + "</code></td>" +
+                            "<td>" + Rab.escapeHtml(i.size) + " / " + Rab.escapeHtml(i.color) + "</td>" +
+                            '<td><input class="form-control form-control-sm" style="width:90px" type="number" min="0" value="' + i.quantity + '" data-qty="' + i.productVariantId + '"></td>' +
+                            '<td><input class="form-control form-control-sm" style="width:80px" type="number" min="0" value="' + i.lowStockThreshold + '" data-threshold="' + i.productVariantId + '"></td>' +
+                            "<td>" + (i.isLowStock ? '<span class="text-sale text-xs">Low stock</span>' : '<span class="text-success-soft text-xs">Healthy</span>') + "</td>" +
+                            '<td class="text-end"><button class="btn btn-sm btn-ink" data-save="' + i.productVariantId + '">Save</button></td></tr>';
+                    }).join("");
+
+                    body.querySelectorAll("[data-save]").forEach(function (btn) {
+                        btn.addEventListener("click", async function () {
+                            var id = btn.getAttribute("data-save");
+                            var qty = Number(document.querySelector('[data-qty="' + id + '"]').value);
+                            var threshold = Number(document.querySelector('[data-threshold="' + id + '"]').value);
+                            btn.disabled = true;
+                            try {
+                                await Rab.api("/api/inventory/variant/" + id, {
+                                    method: "PUT",
+                                    body: { quantity: qty, lowStockThreshold: threshold }
+                                });
+                                Rab.toast("Inventory updated.", "success");
+                                load(page);
+                            } catch (e) {
+                                Rab.toast(e.message, "error");
+                            } finally {
+                                btn.disabled = false;
+                            }
+                        });
+                    });
+                    Rab.renderPager(document.getElementById("inventoryPager"), data.page, data.totalPages, function (p) { load(p); });
+                } catch (e) {
+                    body.innerHTML = '<tr><td colspan="7" class="text-danger py-4">' + Rab.escapeHtml(e.message) + "</td></tr>";
+                }
+            }
+
+            document.getElementById("refreshInventory").addEventListener("click", function () { load(1); });
+            document.getElementById("lowStockOnly").addEventListener("change", function () { load(1); });
+            document.getElementById("inventorySearch").addEventListener("keydown", function (e) {
+                if (e.key === "Enter") { e.preventDefault(); load(1); }
+            });
+
+            load(1);
+        })();
+    </script>
+}

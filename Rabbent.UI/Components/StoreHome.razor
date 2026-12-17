@@ -1,0 +1,23 @@
+@inject IApiClient Api
+
+<section class="rb-home-hero">
+    <div><p class="rb-eyebrow">RABBENT · considered essentials</p><h1>Wear what feels like you.</h1><p>Thoughtful pieces for a wardrobe that works every day.</p><a class="rb-btn rb-btn--primary" href="/shop">Explore the collection</a></div>
+    <div class="rb-home-hero__art" aria-hidden="true"><span>R</span></div>
+</section>
+<div class="rb-page-header"><div><p class="rb-eyebrow">Curated for you</p><h2>New arrivals</h2></div><a href="/shop">View all pieces →</a></div>
+@if (_error is not null) { <ErrorMessage Title="Collection unavailable" Message="@_error" /> }
+else if (_busy) { <LoadingIndicator Label="Loading new arrivals" /> }
+else { <ProductGrid Products="_products" /> }
+
+@code {
+    private List<ProductCard> _products = [];
+    private bool _busy = true;
+    private string? _error;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try { var page = await Api.GetAsync<PageResult<ProductCard>>("api/products?page=1&pageSize=4&sortBy=newest"); _products = page?.Items ?? []; }
+        catch { _error = "Connect to the RABBENT API to browse the collection."; }
+        finally { _busy = false; }
+    }
+}

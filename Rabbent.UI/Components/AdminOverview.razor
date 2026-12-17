@@ -1,0 +1,32 @@
+@inject IApiClient Api
+
+@if (_busy) { <LoadingIndicator Label="Loading administration" /> }
+else if (_error is not null) { <ErrorMessage Title="Dashboard unavailable" Message="@_error" /> }
+else if (_stats is not null)
+{
+    <div class="rb-page-header"><div><p class="rb-eyebrow">RABBENT administration</p><h1>Overview</h1><p>Store activity and order performance.</p></div><a class="rb-btn rb-btn--ghost" href="/admin/products">Manage products</a></div>
+    <div class="rb-admin-metrics">
+        <article class="rb-card"><span>Revenue this month</span><strong>Rs @_stats.MonthRevenue.ToString("N0")</strong></article>
+        <article class="rb-card"><span>Orders</span><strong>@_stats.TotalOrders</strong><small>@_stats.PendingOrders pending · @_stats.DeliveredOrders delivered</small></article>
+        <article class="rb-card"><span>Customers</span><strong>@_stats.TotalCustomers</strong></article>
+        <article class="rb-card"><span>Products</span><strong>@_stats.TotalProducts</strong><small>@_stats.TotalCategories categories</small></article>
+        <article class="rb-card"><span>Average order</span><strong>Rs @_stats.AverageOrderValue.ToString("N0")</strong></article>
+        <article class="rb-card @( _stats.LowStockVariants > 0 ? "rb-admin-metric--alert" : "")"><span>Low stock variants</span><strong>@_stats.LowStockVariants</strong><a href="/admin/inventory">Review inventory</a></article>
+    </div>
+    <section class="rb-admin-recent"><div class="rb-page-header"><div><p class="rb-eyebrow">Latest activity</p><h2>Recent orders</h2></div><a href="/admin/orders">View all</a></div>
+        @if (_stats.RecentOrders.Count == 0) { <EmptyState Title="No orders yet" Description="New customer orders will appear here." /> }
+        else { <div class="rb-table-wrap"><table class="rb-table"><thead><tr><th>Order</th><th>Customer</th><th>Date</th><th>Status</th><th>Total</th></tr></thead><tbody>@foreach (var order in _stats.RecentOrders) { <tr><td>@order.OrderNumber</td><td>@order.CustomerName</td><td>@order.CreatedAt.ToLocalTime().ToString("dd MMM yyyy")</td><td><span class="rb-badge">@order.Status</span></td><td>Rs @order.TotalAmount.ToString("N0")</td></tr> }</tbody></table></div> }
+    </section>
+}
+
+@code {
+    private AdminDashboardData? _stats;
+    private bool _busy = true;
+    private string? _error;
+    protected override async Task OnInitializedAsync()
+    {
+        try { _stats = await Api.GetAsync<AdminDashboardData>("api/admin/dashboard"); }
+        catch (Exception ex) { _error = ex is ApiException ? ex.Message : "Please check the API connection and try again."; }
+        finally { _busy = false; }
+    }
+}

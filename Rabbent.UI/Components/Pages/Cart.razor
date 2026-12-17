@@ -1,0 +1,62 @@
+﻿@page "/cart"
+@attribute [Authorize]
+@layout CustomerLayout
+@inject IApiClient Api
+@inject IAuthState AuthState
+@inject NavigationManager Navigation
+
+<PageTitle>Your bag | RABBENT</PageTitle>
+<div class="rb-page-header"><div><p class="rb-eyebrow">Your selection</p><h1>Your bag</h1></div><a href="/shop">Continue shopping</a></div>
+@if (!AuthState.IsAuthenticated)
+{
+    <EmptyState Title="Sign in to see your bag" Description="Your cart is linked to your RABBENT account across devices."><a class="rb-btn rb-btn--primary" href="/login?returnUrl=/cart">Sign in</a></EmptyState>
+}
+else if (_busy) { <LoadingIndicator Label="Loading your bag" /> }
+else if (_error is not null) { <ErrorMessage Title="Cart unavailable" Message="@_error" /> }
+else if (_cart is null || _cart.Items.Count == 0) { <EmptyState Title="Your bag is waiting" Description="Explore the collection and add something you love."><a class="rb-btn rb-btn--primary" href="/shop">Explore the collection</a></EmptyState> }
+else
+{
+    <div class="rb-commerce-layout"><div class="rb-cart-list">
+        @foreach (var line in _cart.Items)
+        {
+            <article class="rb-cart-line" @key="line.Id"><img src="@(line.ImageUrl ?? "/images/product-placeholder.svg")" alt="" /><div><h2><a href="/product/@line.ProductId">@line.ProductName</a></h2><p>@line.Size Â· @line.Color Â· @line.Sku</p><p>Rs @line.UnitPrice.ToString("N0")</p></div><div class="rb-cart-line__actions"><input class="rb-input" type="number" min="1" max="@line.StockAvailable" value="@_quantities.GetValueOrDefault(line.Id, line.Quantity)" @onchange="e => ChangeQuantity(line.Id, e)" aria-label="@($"Quantity for {line.ProductName}")" /><button class="rb-btn rb-btn--ghost rb-btn--small" @onclick="() => UpdateAsync(line.Id)">Update</button><button class="rb-text-button" @onclick="() => RemoveAsync(line.Id)">Remove</button></div><strong>Rs @line.LineTotal.ToString("N0")</strong></article>
+        }
+    </div><aside class="rb-card rb-order-summary"><h2>Summary</h2><p><span>Subtotal</span><strong>Rs @_cart.Subtotal.ToString("N0")</strong></p><p><span>Delivery</span><span>Calculated at checkout</span></p><hr /><p><strong>Total</strong><strong>Rs @_cart.Subtotal.ToString("N0")</strong></p><a class="rb-btn rb-btn--primary" href="/checkout">Continue to checkout</a></aside></div>
+}
+@if (_notice is not null) { <p class="rb-feedback" role="status">@_notice</p> }
+
+@code {
+    private CartData? _cart;
+    private readonly Dictionary<int, int> _quantities = [];
+    private bool _busy = true;
+    private string? _error;
+    private string? _notice;
+    protected override async Task OnInitializedAsync()
+    {
+        if (!AuthState.IsAuthenticated) { _busy = false; return; }
+        await LoadAsync();
+    }
+    private async Task LoadAsync()
+    {
+        _busy = true;
+        try { _cart = await Api.GetAsync<CartData>("api/cart"); _quantities.Clear(); foreach (var item in _cart?.Items ?? []) _quantities[item.Id] = item.Quantity; }
+        catch (Exception ex) { _error = ex is ApiException ? ex.Message : "Please try again."; }
+        finally { _busy = false; }
+    }
+    private async Task UpdateAsync(int id)
+    {
+        try { await Api.PutAsync<SetCartQuantity, CartData>($"api/cart/items/{id}", new SetCartQuantity { Quantity = _quantities.GetValueOrDefault(id, 1) }); await LoadAsync(); }
+        catch (Exception ex) { _notice = ex is ApiException ? ex.Message : "Could not update this item."; }
+    }
+    private void ChangeQuantity(int id, ChangeEventArgs args)
+    {
+        if (int.TryParse(args.Value?.ToString(), out var quantity) && quantity >= 1)
+            _quantities[id] = quantity;
+    }
+    private async Task RemoveAsync(int id)
+    {
+        try { await Api.DeleteAsync($"api/cart/items/{id}"); await LoadAsync(); }
+        catch (Exception ex) { _notice = ex is ApiException ? ex.Message : "Could not remove this item."; }
+    }
+}
+

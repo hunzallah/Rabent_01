@@ -1,0 +1,12 @@
+{
+  "name": "rabent",
+  "version": "1.0.0",
+  "description": "RABBENT is a fashion e-commerce solution with an ASP.NET Core REST API, SQL Server persistence, a shared Blazor UI, a Web host, a Windows MAUI client, and a Windows desktop WebView host. The API project also contains the existing MVC storefront and admin pages.",
+  "main": "index.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC"
+}

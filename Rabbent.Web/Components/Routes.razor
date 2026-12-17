@@ -1,0 +1,62 @@
+﻿@inject IAuthenticationService Authentication
+@inject IAuthState AuthState
+
+@if (_ready)
+{
+    <Router AppAssembly="typeof(Program).Assembly"
+            AdditionalAssemblies="new[] { typeof(Rabbent.UI.Components.Pages.Shop).Assembly }"
+            NotFoundPage="typeof(Pages.NotFound)">
+        <Found Context="routeData">
+            <AuthorizeRouteView RouteData="routeData" DefaultLayout="typeof(Layout.MainLayout)">
+                <NotAuthorized Context="authContext">
+                    @if (authContext.User.Identity?.IsAuthenticated != true)
+                    {
+                        <RedirectToLogin />
+                    }
+                    else
+                    {
+                        <div class="rb-container rb-auth">
+                            <div class="rb-auth__card">
+                                <p class="rb-eyebrow">Access</p>
+                                <h1>Access denied</h1>
+                                <p>Your account does not have permission to view this page.</p>
+                                <a class="rb-btn rb-btn--primary" href="/">Return home</a>
+                            </div>
+                        </div>
+                    }
+                </NotAuthorized>
+            </AuthorizeRouteView>
+            <FocusOnNavigate RouteData="routeData" Selector="h1" />
+        </Found>
+    </Router>
+}
+else
+{
+    <div class="rb-container">
+        <LoadingIndicator Label="Restoring your session" />
+    </div>
+}
+
+@code {
+    private bool _ready;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            if (AuthState.Current is not { IsExpired: false })
+            {
+                await Authentication.RestoreSessionAsync();
+            }
+        }
+        catch
+        {
+            AuthState.Set(null);
+        }
+        finally
+        {
+            _ready = true;
+        }
+    }
+}
+

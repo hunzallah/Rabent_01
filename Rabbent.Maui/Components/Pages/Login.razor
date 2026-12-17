@@ -1,0 +1,120 @@
+@page "/login"
+@layout CustomerLayout
+@inject IAuthenticationService Authentication
+@inject IAuthState AuthState
+@inject NavigationManager Navigation
+
+<PageTitle>Sign in | RABBENT</PageTitle>
+
+<section class="rb-auth">
+    <div class="rb-auth__card">
+        <p class="rb-eyebrow">RABBENT account</p>
+        <h1>Sign in</h1>
+        <p class="rb-auth__intro">Access your account, saved details, and order history.</p>
+
+        @if (!string.IsNullOrWhiteSpace(_error))
+        {
+            <ErrorMessage Title="Sign-in failed" Message="@_error" />
+        }
+
+        <EditForm Model="_model" OnValidSubmit="SignInAsync" class="rb-form">
+            <DataAnnotationsValidator />
+            <FormValidationSummary />
+
+            <div class="rb-field">
+                <label for="login-email">Email</label>
+                <InputText id="login-email"
+                           type="email"
+                           @bind-Value="_model.Email"
+                           autocomplete="email"
+                           maxlength="160" />
+            </div>
+
+            <div class="rb-field">
+                <label for="login-password">Password</label>
+                <div class="rb-password-field">
+                    <InputText id="login-password"
+                               type="@(_showPassword ? "text" : "password")"
+                               @bind-Value="_model.Password"
+                               autocomplete="current-password"
+                               maxlength="100" />
+                    <button type="button"
+                            class="rb-btn rb-btn--small rb-btn--ghost"
+                            @onclick="TogglePassword">
+                        @(_showPassword ? "Hide password" : "Show password")
+                    </button>
+                </div>
+            </div>
+
+            <button type="submit" class="rb-btn rb-btn--primary" disabled="@_busy">
+                @(_busy ? "Signing in\u2026" : "Sign in")
+            </button>
+        </EditForm>
+
+        <p class="rb-auth__footer">
+            New to RABBENT? <a href="@RegisterUrl">Create an account</a>
+        </p>
+    </div>
+</section>
+
+@code {
+    private readonly LoginRequest _model = new();
+    private bool _busy;
+    private bool _showPassword;
+    private string? _error;
+
+    [SupplyParameterFromQuery(Name = "returnUrl")]
+    public string? ReturnUrl { get; set; }
+
+    private string? SafeReturnUrl =>
+        !string.IsNullOrWhiteSpace(ReturnUrl)
+        && ReturnUrl.StartsWith('/')
+        && !ReturnUrl.StartsWith("//", StringComparison.Ordinal)
+        && !ReturnUrl.Contains('\\')
+        && !ReturnUrl.Any(char.IsControl)
+            ? ReturnUrl
+            : null;
+
+    private string RegisterUrl =>
+        string.IsNullOrWhiteSpace(SafeReturnUrl)
+            ? "/register"
+            : $"/register?returnUrl={Uri.EscapeDataString(SafeReturnUrl)}";
+
+    protected override void OnInitialized()
+    {
+        if (AuthState.Current is { IsExpired: false })
+        {
+            Navigation.NavigateTo(SafeReturnUrl ?? "/account");
+        }
+    }
+
+    private void TogglePassword()
+    {
+        _showPassword = !_showPassword;
+    }
+
+    private async Task SignInAsync()
+    {
+        _busy = true;
+        _error = null;
+
+        try
+        {
+            var session = await Authentication.LoginAsync(_model);
+            var destination = SafeReturnUrl ?? (session.IsAdmin ? "/admin" : "/account");
+            Navigation.NavigateTo(destination);
+        }
+        catch (ApiException exception)
+        {
+            _error = exception.Message;
+        }
+        catch
+        {
+            _error = "We could not sign you in right now. Please try again.";
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+}

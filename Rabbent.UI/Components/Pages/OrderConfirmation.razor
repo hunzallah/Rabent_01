@@ -1,0 +1,45 @@
+@page "/order-confirmation/{Id:int}"
+@attribute [Authorize]
+@layout CustomerLayout
+@inject IApiClient Api
+@inject IAuthState AuthState
+
+<PageTitle>Order details | RABBENT</PageTitle>
+@if (!AuthState.IsAuthenticated) { <EmptyState Title="Sign in to view this order" Description="Order details are private to your account."><a class="rb-btn rb-btn--primary" href="/login?returnUrl=/orders">Sign in</a></EmptyState> }
+else if (_busy) { <LoadingIndicator Label="Loading order" /> }
+else if (_error is not null) { <ErrorMessage Title="Order unavailable" Message="@_error" /> }
+else if (_order is not null)
+{
+    <div class="rb-page-header"><div><p class="rb-eyebrow">Thank you for choosing RABBENT</p><h1>Order placed</h1><p>Order @_order.OrderNumber Â· @_order.CreatedAt.ToLocalTime().ToString("dd MMM yyyy")</p></div><span class="rb-badge">@_order.Status</span></div>
+    <div class="rb-commerce-layout"><section class="rb-card"><h2>Pieces in your order</h2>@foreach (var item in _order.Items) { <div class="rb-order-line"><div><strong>@item.ProductName</strong><p>@item.Size Â· @item.Color Â· Qty @item.Quantity</p></div><strong>Rs @item.LineTotal.ToString("N0")</strong></div> }<h2>Delivering to</h2><p>@_order.ShippingFullName Â· @_order.ShippingPhone</p><p>@_order.ShippingAddressLine1 @_order.ShippingAddressLine2<br />@_order.ShippingCity, @_order.ShippingCountry</p><p>Payment: @_order.PaymentMethod (@_order.PaymentStatus)</p>@if(!string.IsNullOrWhiteSpace(_order.PaymentReference)){<p>Reference: @_order.PaymentReference</p>}@if(!string.IsNullOrWhiteSpace(_order.PaymentRejectionReason)){<p class="rb-feedback">Payment issue: @_order.PaymentRejectionReason</p>}@if(string.Equals(_order.PaymentStatus,"AwaitingVerification",StringComparison.OrdinalIgnoreCase)){<p class="rb-feedback" role="status">Your transfer proof was received and is awaiting admin verification. Your order will not be marked paid until verified.</p>}</section><aside class="rb-card rb-order-summary"><h2>Summary</h2><p><span>Subtotal</span><strong>Rs @_order.Subtotal.ToString("N0")</strong></p><p><span>Delivery</span><strong>Rs @_order.DeliveryFee.ToString("N0")</strong></p><p><span>Discount</span><strong>âˆ’ Rs @_order.DiscountAmount.ToString("N0")</strong></p><hr /><p><strong>Total</strong><strong>Rs @_order.TotalAmount.ToString("N0")</strong></p></aside></div>
+    @if (string.Equals(_order.Status, "Pending", StringComparison.OrdinalIgnoreCase))
+    {
+        <button class="rb-btn rb-btn--danger" @onclick="CancelAsync" disabled="@_cancelling">@(_cancelling ? "Cancellingâ€¦" : "Cancel order")</button>
+        @if (_cancelNotice is not null) { <p class="rb-feedback" role="status">@_cancelNotice</p> }
+    }
+    <a class="rb-btn rb-btn--primary" href="/orders">View all orders</a>
+}
+@code {
+    [Parameter] public int Id { get; set; }
+    private OrderDetails? _order;
+    private bool _busy = true;
+    private string? _error;
+    private bool _cancelling;
+    private string? _cancelNotice;
+    protected override async Task OnParametersSetAsync()
+    {
+        if (!AuthState.IsAuthenticated) { _busy = false; return; }
+        try { _order = await Api.GetAsync<OrderDetails>($"api/orders/{Id}"); }
+        catch (Exception ex) { _error = ex is ApiException ? ex.Message : "Please try again."; }
+        finally { _busy = false; }
+    }
+
+    private async Task CancelAsync()
+    {
+        _cancelling = true; _cancelNotice = null;
+        try { _order = await Api.PostAsync<CancelOrderData, OrderDetails>($"api/orders/{Id}/cancel", new CancelOrderData { Reason = "Cancelled by customer." }); }
+        catch (Exception ex) { _cancelNotice = ex is ApiException ? ex.Message : "Could not cancel this order."; }
+        finally { _cancelling = false; }
+    }
+}
+

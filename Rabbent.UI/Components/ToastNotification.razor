@@ -1,0 +1,40 @@
+@if (IsVisible && !string.IsNullOrWhiteSpace(Message))
+{
+    <div class="@CssClass" role="@(Kind == ToastKind.Danger ? "alert" : "status")" aria-live="polite">
+        <span class="rb-toast__mark" aria-hidden="true"></span>
+        <div class="rb-toast__body">
+            @if (!string.IsNullOrWhiteSpace(Title))
+            {
+                <strong class="rb-toast__title">@Title</strong>
+            }
+            <span class="rb-toast__message">@Message</span>
+        </div>
+        <button type="button" class="rb-icon-button rb-toast__close" aria-label="Dismiss" @onclick="DismissAsync">
+            &times;
+        </button>
+    </div>
+}
+
+@code {
+    [Parameter]
+    public bool IsVisible { get; set; }
+
+    [Parameter]
+    public string? Title { get; set; }
+
+    [Parameter]
+    public string Message { get; set; } = string.Empty;
+
+    [Parameter]
+    public ToastKind Kind { get; set; } = ToastKind.Info;
+
+    [Parameter]
+    public EventCallback OnDismiss { get; set; }
+
+    private string CssClass => $"rb-toast rb-toast--{Kind.ToString().ToLowerInvariant()}";
+
+    private Task DismissAsync()
+    {
+        return OnDismiss.InvokeAsync();
+    }
+}

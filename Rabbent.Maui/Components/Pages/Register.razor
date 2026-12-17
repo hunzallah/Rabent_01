@@ -1,0 +1,137 @@
+@page "/register"
+@layout CustomerLayout
+@inject IAuthenticationService Authentication
+@inject IAuthState AuthState
+@inject NavigationManager Navigation
+
+<PageTitle>Create account | RABBENT</PageTitle>
+
+<section class="rb-auth">
+    <div class="rb-auth__card">
+        <p class="rb-eyebrow">RABBENT account</p>
+        <h1>Create account</h1>
+        <p class="rb-auth__intro">Join RABBENT to keep your details and orders in one place.</p>
+
+        @if (!string.IsNullOrWhiteSpace(_error))
+        {
+            <ErrorMessage Title="Registration failed" Message="@_error" />
+        }
+
+        <EditForm Model="_model" OnValidSubmit="RegisterAsync" class="rb-form">
+            <DataAnnotationsValidator />
+            <FormValidationSummary />
+
+            <div class="rb-field">
+                <label for="register-full-name">Full name</label>
+                <InputText id="register-full-name"
+                           @bind-Value="_model.FullName"
+                           autocomplete="name"
+                           maxlength="120" />
+            </div>
+
+            <div class="rb-field">
+                <label for="register-email">Email</label>
+                <InputText id="register-email"
+                           type="email"
+                           @bind-Value="_model.Email"
+                           autocomplete="email"
+                           maxlength="160" />
+            </div>
+
+            <div class="rb-field">
+                <label for="register-phone">Phone <span class="rb-text-muted">(optional)</span></label>
+                <InputText id="register-phone"
+                           type="tel"
+                           @bind-Value="_model.Phone"
+                           autocomplete="tel"
+                           maxlength="30" />
+            </div>
+
+            <div class="rb-field">
+                <label for="register-password">Password</label>
+                <div class="rb-password-field">
+                    <InputText id="register-password"
+                               type="@(_showPassword ? "text" : "password")"
+                               @bind-Value="_model.Password"
+                               autocomplete="new-password"
+                               maxlength="100" />
+                    <button type="button"
+                            class="rb-btn rb-btn--small rb-btn--ghost"
+                            @onclick="TogglePassword">
+                        @(_showPassword ? "Hide password" : "Show password")
+                    </button>
+                </div>
+                <span class="rb-text-muted">Use at least 6 characters.</span>
+            </div>
+
+            <button type="submit" class="rb-btn rb-btn--primary" disabled="@_busy">
+                @(_busy ? "Creating account\u2026" : "Create account")
+            </button>
+        </EditForm>
+
+        <p class="rb-auth__footer">
+            Already have an account? <a href="@LoginUrl">Sign in</a>
+        </p>
+    </div>
+</section>
+
+@code {
+    private readonly RegisterRequest _model = new();
+    private bool _busy;
+    private bool _showPassword;
+    private string? _error;
+
+    [SupplyParameterFromQuery(Name = "returnUrl")]
+    public string? ReturnUrl { get; set; }
+
+    private string? SafeReturnUrl =>
+        !string.IsNullOrWhiteSpace(ReturnUrl)
+        && ReturnUrl.StartsWith('/')
+        && !ReturnUrl.StartsWith("//", StringComparison.Ordinal)
+        && !ReturnUrl.Contains('\\')
+        && !ReturnUrl.Any(char.IsControl)
+            ? ReturnUrl
+            : null;
+
+    private string LoginUrl =>
+        string.IsNullOrWhiteSpace(SafeReturnUrl)
+            ? "/login"
+            : $"/login?returnUrl={Uri.EscapeDataString(SafeReturnUrl)}";
+
+    protected override void OnInitialized()
+    {
+        if (AuthState.Current is { IsExpired: false })
+        {
+            Navigation.NavigateTo(SafeReturnUrl ?? "/account");
+        }
+    }
+
+    private void TogglePassword()
+    {
+        _showPassword = !_showPassword;
+    }
+
+    private async Task RegisterAsync()
+    {
+        _busy = true;
+        _error = null;
+
+        try
+        {
+            await Authentication.RegisterAsync(_model);
+            Navigation.NavigateTo(SafeReturnUrl ?? "/account");
+        }
+        catch (ApiException exception)
+        {
+            _error = exception.Message;
+        }
+        catch
+        {
+            _error = "We could not create your account right now. Please try again.";
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+}

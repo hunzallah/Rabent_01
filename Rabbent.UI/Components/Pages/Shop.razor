@@ -1,0 +1,67 @@
+@page "/shop"
+@layout CustomerLayout
+@inject IApiClient Api
+
+<PageTitle>Shop | RABBENT</PageTitle>
+
+<div class="rb-page-header">
+    <div><p class="rb-eyebrow">The collection</p><h1>Shop</h1><p>Considered pieces, made for everyday wear.</p></div>
+</div>
+
+<EditForm Model="_query" OnValidSubmit="SearchAsync" class="rb-shop-tools">
+    <InputText class="rb-input" @bind-Value="_query.Search" placeholder="Search pieces" aria-label="Search pieces" />
+    <InputSelect class="rb-select" @bind-Value="_query.CategoryId" aria-label="Filter by category"><option value="">All categories</option>@foreach (var category in _categories) { <option value="@category.Id">@category.Name</option> }</InputSelect>
+    <InputNumber class="rb-input" @bind-Value="_query.MinPrice" min="0" placeholder="Min price" aria-label="Minimum price" />
+    <InputNumber class="rb-input" @bind-Value="_query.MaxPrice" min="0" placeholder="Max price" aria-label="Maximum price" />
+    <InputSelect class="rb-select" @bind-Value="_query.SortBy" aria-label="Sort products">
+        <option value="newest">Newest</option><option value="price_asc">Price: low to high</option><option value="price_desc">Price: high to low</option><option value="name">Name</option>
+    </InputSelect>
+    <button class="rb-btn rb-btn--primary" disabled="@_busy">Search</button>
+</EditForm>
+
+@if (_error is not null) { <ErrorMessage Title="Collection unavailable" Message="@_error" /> }
+else if (_busy) { <LoadingIndicator Label="Loading the collection" /> }
+else { <ProductGrid Products="_products" /> }
+
+@if (_pageCount > 1)
+{
+    <div class="rb-pagination"><span class="rb-pagination__summary">Page @_query.Page of @_pageCount · @_total pieces</span>
+        <div class="rb-pagination__controls"><button class="rb-pagination__button" @onclick="PreviousAsync" disabled="@(_query.Page <= 1)">Previous</button><button class="rb-pagination__button" @onclick="NextAsync" disabled="@(_query.Page >= _pageCount)">Next</button></div>
+    </div>
+}
+
+@code {
+    private readonly ProductSearch _query = new();
+    private List<ProductCard> _products = [];
+    private List<CategoryOption> _categories = [];
+    private int _pageCount;
+    private int _total;
+    private bool _busy = true;
+    private string? _error;
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task SearchAsync() { _query.Page = 1; await LoadAsync(); }
+    private async Task PreviousAsync() { _query.Page--; await LoadAsync(); }
+    private async Task NextAsync() { _query.Page++; await LoadAsync(); }
+
+    private async Task LoadAsync()
+    {
+        _busy = true; _error = null;
+        try
+        {
+            var parts = new List<string> { $"page={_query.Page}", $"pageSize={_query.PageSize}", $"sortBy={Uri.EscapeDataString(_query.SortBy ?? "newest")}" };
+            if (!string.IsNullOrWhiteSpace(_query.Search)) parts.Add($"search={Uri.EscapeDataString(_query.Search.Trim())}");
+            if (_query.CategoryId.HasValue) parts.Add($"categoryId={_query.CategoryId.Value}");
+            if (_query.MinPrice.HasValue) parts.Add($"minPrice={_query.MinPrice.Value}");
+            if (_query.MaxPrice.HasValue) parts.Add($"maxPrice={_query.MaxPrice.Value}");
+            var result = await Api.GetAsync<PageResult<ProductCard>>($"api/products?{string.Join("&", parts)}");
+            _products = result?.Items ?? [];
+            _pageCount = result?.TotalPages ?? 0;
+            _total = result?.TotalCount ?? 0;
+            _categories = await Api.GetAsync<List<CategoryOption>>("api/categories") ?? [];
+        }
+        catch (Exception ex) { _error = ex is ApiException ? ex.Message : "Please check your connection and try again."; }
+        finally { _busy = false; }
+    }
+}

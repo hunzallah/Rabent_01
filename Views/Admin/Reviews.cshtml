@@ -1,0 +1,108 @@
+@{
+    Layout = "_AdminLayout";
+    ViewData["Title"] = "Reviews";
+    ViewData["Subtitle"] = "Moderate customer feedback before it goes live";
+    ViewData["AdminSection"] = "reviews";
+}
+
+<div class="admin-card">
+    <div class="admin-card__head">
+        <h2>Customer reviews</h2>
+        <button class="btn btn-ghost btn-sm" id="refreshReviews">Refresh</button>
+    </div>
+    <div class="admin-card__body">
+        <div class="filter-bar">
+            <input class="form-control" id="reviewSearch" placeholder="Search product, customer or comment" />
+            <select class="form-select" id="approvalFilter" style="max-width:180px">
+                <option value="">All reviews</option>
+                <option value="false">Awaiting approval</option>
+                <option value="true">Approved</option>
+            </select>
+        </div>
+        <div id="reviewsError"></div>
+        <div class="admin-table-wrap">
+            <table class="table table-elegant align-middle">
+                <thead><tr><th>Product</th><th>Customer</th><th>Rating</th><th>Review</th><th>Date</th><th>Status</th><th class="text-end">Actions</th></tr></thead>
+                <tbody id="reviewsBody"><tr><td colspan="7" class="text-center py-4 text-muted-soft">Loading…</td></tr></tbody>
+            </table>
+        </div>
+        <div class="pager" id="reviewsPager"></div>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        (function () {
+            var page = 1;
+
+            async function load(p) {
+                page = p || page;
+                var body = document.getElementById("reviewsBody");
+                body.innerHTML = '<tr><td colspan="7" class="text-center py-4 text-muted-soft">Loading…</td></tr>';
+                var search = document.getElementById("reviewSearch").value.trim();
+                var approved = document.getElementById("approvalFilter").value;
+                var params = "?page=" + page + "&pageSize=20" + (search ? "&search=" + encodeURIComponent(search) : "") + (approved ? "&isApproved=" + approved : "");
+                try {
+                    var data = await Rab.api("/api/reviews/admin/all" + params);
+                    var items = data.items || [];
+                    if (!items.length) {
+                        body.innerHTML = '<tr><td colspan="7" class="text-center py-4 text-muted-soft">No reviews found.</td></tr>';
+                        document.getElementById("reviewsPager").innerHTML = "";
+                        return;
+                    }
+                    body.innerHTML = items.map(function (r) {
+                        return "<tr>" +
+                            "<td><strong>" + Rab.escapeHtml(r.productName) + "</strong></td>" +
+                            "<td>" + Rab.escapeHtml(r.userName) + "</td>" +
+                            "<td>" + Rab.stars(r.rating) + "</td>" +
+                            '<td class="text-xs text-muted-soft" style="max-width:320px">' + Rab.escapeHtml(r.comment || "No comment") + "</td>" +
+                            "<td>" + Rab.formatDate(r.createdAt) + "</td>" +
+                            "<td>" + (r.isApproved ? '<span class="text-success-soft text-xs">Approved</span>' : '<span class="text-sale text-xs">Pending</span>') + "</td>" +
+                            '<td class="text-end"><div class="d-flex justify-content-end gap-1">' +
+                                '<button class="btn btn-sm ' + (r.isApproved ? "btn-ghost" : "btn-outline-ink") + '" data-moderate="' + r.id + '" data-approve="' + (r.isApproved ? "false" : "true") + '">' + (r.isApproved ? "Unapprove" : "Approve") + "</button>" +
+                                '<button class="btn btn-sm btn-danger-soft" data-delete="' + r.id + '">Delete</button>' +
+                            "</div></td></tr>";
+                    }).join("");
+
+                    body.querySelectorAll("[data-moderate]").forEach(function (btn) {
+                        btn.addEventListener("click", async function () {
+                            btn.disabled = true;
+                            try {
+                                await Rab.api("/api/reviews/admin/" + btn.getAttribute("data-moderate") + "/moderate", {
+                                    method: "PUT",
+                                    body: { isApproved: btn.getAttribute("data-approve") === "true" }
+                                });
+                                Rab.toast("Review updated.", "success");
+                                load(page);
+                            } catch (e) {
+                                Rab.toast(e.message, "error");
+                                btn.disabled = false;
+                            }
+                        });
+                    });
+                    body.querySelectorAll("[data-delete]").forEach(function (btn) {
+                        btn.addEventListener("click", async function () {
+                            if (!confirm("Delete this review permanently?")) return;
+                            try {
+                                await Rab.api("/api/reviews/admin/" + btn.getAttribute("data-delete"), { method: "DELETE" });
+                                Rab.toast("Review deleted.", "success");
+                                load(page);
+                            } catch (e) { Rab.toast(e.message, "error"); }
+                        });
+                    });
+                    Rab.renderPager(document.getElementById("reviewsPager"), data.page, data.totalPages, function (pg) { load(pg); });
+                } catch (e) {
+                    body.innerHTML = '<tr><td colspan="7" class="text-danger py-4">' + Rab.escapeHtml(e.message) + "</td></tr>";
+                }
+            }
+
+            document.getElementById("refreshReviews").addEventListener("click", function () { load(1); });
+            document.getElementById("approvalFilter").addEventListener("change", function () { load(1); });
+            document.getElementById("reviewSearch").addEventListener("keydown", function (e) {
+                if (e.key === "Enter") { e.preventDefault(); load(1); }
+            });
+
+            load(1);
+        })();
+    </script>
+}

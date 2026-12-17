@@ -1,0 +1,424 @@
+@{
+    ViewData["Title"] = "My Account";
+    ViewData["Page"] = "profile";
+}
+
+<section class="page-hero">
+    <div class="container-xl">
+        <div class="breadcrumb-line"><a href="/">Home</a> &nbsp;/&nbsp; My account</div>
+        <h1>My account</h1>
+        <p>Manage your details, addresses and order history.</p>
+    </div>
+</section>
+
+<section class="section-sm">
+    <div class="container-xl">
+        <div class="row g-4">
+            <div class="col-lg-3">
+                <aside class="profile-sidebar">
+                    <div class="profile-avatar" id="avatarInitial">R</div>
+                    <h5 class="mb-0" id="sidebarName">Loading…</h5>
+                    <p class="text-xs text-muted-soft" id="sidebarEmail"></p>
+                    <nav class="profile-nav mt-3" id="profileNav">
+                        <a href="#" data-panel="panelProfile" class="active"><i class="bi bi-person"></i> Profile details</a>
+                        <a href="#" data-panel="panelOrders" id="navOrders"><i class="bi bi-receipt"></i> Orders</a>
+                        <a href="#" data-panel="panelAddresses"><i class="bi bi-geo-alt"></i> Addresses</a>
+                        <a href="#" data-panel="panelPassword"><i class="bi bi-lock"></i> Password</a>
+                        <a href="#" onclick="Rab.logout();return false;"><i class="bi bi-box-arrow-right"></i> Sign out</a>
+                    </nav>
+                </aside>
+            </div>
+
+            <div class="col-lg-9">
+                <div id="profileError"></div>
+
+                <div class="admin-card panel" id="panelProfile">
+                    <div class="admin-card__head"><h2>Profile details</h2></div>
+                    <div class="admin-card__body">
+                        <form id="profileForm">
+                            <div class="row g-3">
+                                <div class="col-md-6">
+                                    <label class="form-label" for="profileName">Full name</label>
+                                    <input class="form-control" id="profileName" maxlength="120" required />
+                                </div>
+                                <div class="col-md-6">
+                                    <label class="form-label" for="profilePhone">Phone</label>
+                                    <input class="form-control" id="profilePhone" maxlength="30" />
+                                </div>
+                                <div class="col-md-6">
+                                    <label class="form-label" for="profileEmail">Email</label>
+                                    <input class="form-control" id="profileEmail" disabled />
+                                </div>
+                                <div class="col-md-6">
+                                    <label class="form-label">Member since</label>
+                                    <input class="form-control" id="profileCreated" disabled />
+                                </div>
+                            </div>
+                            <button class="btn btn-ink mt-3" type="submit" id="profileSaveBtn">Save changes</button>
+                        </form>
+                    </div>
+                </div>
+
+                <div class="admin-card panel" id="panelOrders" hidden>
+                    <div class="admin-card__head">
+                        <h2>Order history</h2>
+                        <button class="btn btn-sm btn-ghost" id="refreshOrders">Refresh</button>
+                    </div>
+                    <div class="admin-card__body" id="ordersList"></div>
+                </div>
+
+                <div class="admin-card panel" id="panelAddresses" hidden>
+                    <div class="admin-card__head">
+                        <h2>Delivery addresses</h2>
+                        <button class="btn btn-sm btn-ink" id="toggleAddressForm">Add address</button>
+                    </div>
+                    <div class="admin-card__body">
+                        <div id="addressList" class="mb-3"></div>
+                        <form id="addressForm" hidden>
+                            <div class="row g-3">
+                                <div class="col-md-4">
+                                    <label class="form-label" for="addrLabel">Label</label>
+                                    <input class="form-control" id="addrLabel" value="Home" maxlength="60" />
+                                </div>
+                                <div class="col-md-4">
+                                    <label class="form-label" for="addrFullName">Full name *</label>
+                                    <input class="form-control" id="addrFullName" maxlength="120" required />
+                                </div>
+                                <div class="col-md-4">
+                                    <label class="form-label" for="addrPhone">Phone *</label>
+                                    <input class="form-control" id="addrPhone" maxlength="30" required />
+                                </div>
+                                <div class="col-12">
+                                    <label class="form-label" for="addrLine1">Address line 1 *</label>
+                                    <input class="form-control" id="addrLine1" maxlength="250" required />
+                                </div>
+                                <div class="col-12">
+                                    <label class="form-label" for="addrLine2">Address line 2</label>
+                                    <input class="form-control" id="addrLine2" maxlength="250" />
+                                </div>
+                                <div class="col-md-4">
+                                    <label class="form-label" for="addrCity">City *</label>
+                                    <input class="form-control" id="addrCity" maxlength="100" required />
+                                </div>
+                                <div class="col-md-4">
+                                    <label class="form-label" for="addrState">Province</label>
+                                    <input class="form-control" id="addrState" maxlength="100" />
+                                </div>
+                                <div class="col-md-4">
+                                    <label class="form-label" for="addrPostal">Postal code</label>
+                                    <input class="form-control" id="addrPostal" maxlength="30" />
+                                </div>
+                                <div class="col-md-4">
+                                    <label class="form-label" for="addrCountry">Country *</label>
+                                    <input class="form-control" id="addrCountry" value="Pakistan" maxlength="100" required />
+                                </div>
+                                <div class="col-md-8 d-flex align-items-end">
+                                    <div class="form-check">
+                                        <input class="form-check-input" type="checkbox" id="addrDefault" />
+                                        <label class="form-check-label text-xs" for="addrDefault">Set as default address</label>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="d-flex gap-2 mt-3">
+                                <button class="btn btn-ink" type="submit" id="addressSaveBtn">Save address</button>
+                                <button class="btn btn-ghost" type="button" id="cancelAddressForm">Cancel</button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+
+                <div class="admin-card panel" id="panelPassword" hidden>
+                    <div class="admin-card__head"><h2>Change password</h2></div>
+                    <div class="admin-card__body">
+                        <form id="passwordForm" style="max-width:460px">
+                            <div class="mb-3">
+                                <label class="form-label" for="currentPassword">Current password</label>
+                                <input class="form-control" type="password" id="currentPassword" required />
+                            </div>
+                            <div class="mb-3">
+                                <label class="form-label" for="newPassword">New password</label>
+                                <input class="form-control" type="password" id="newPassword" minlength="6" maxlength="100" required />
+                            </div>
+                            <button class="btn btn-ink" type="submit" id="passwordSaveBtn">Update password</button>
+                        </form>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</section>
+
+<div class="modal fade" id="orderModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">Order details</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body" id="orderModalBody"></div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-ghost" data-bs-dismiss="modal">Close</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        (function () {
+            var me = null;
+            var orderModal = null;
+
+            function showPanel(id) {
+                document.querySelectorAll(".panel").forEach(function (p) { p.hidden = true; });
+                var panel = document.getElementById(id);
+                if (panel) panel.hidden = false;
+                document.querySelectorAll("#profileNav a[data-panel]").forEach(function (a) {
+                    a.classList.toggle("active", a.getAttribute("data-panel") === id);
+                });
+                if (id === "panelOrders") loadOrders();
+                if (id === "panelAddresses") loadAddresses();
+            }
+
+            document.querySelectorAll("#profileNav a[data-panel]").forEach(function (link) {
+                link.addEventListener("click", function (ev) {
+                    ev.preventDefault();
+                    showPanel(link.getAttribute("data-panel"));
+                    history.replaceState(null, "", link.getAttribute("data-panel") === "panelOrders" ? "#orders" : "#" + link.getAttribute("data-panel"));
+                });
+            });
+
+            async function loadMe() {
+                try {
+                    me = await Rab.api("/api/auth/me");
+                    document.getElementById("sidebarName").textContent = me.fullName;
+                    document.getElementById("sidebarEmail").textContent = me.email;
+                    document.getElementById("avatarInitial").textContent = (me.fullName || "R").charAt(0).toUpperCase();
+                    document.getElementById("profileName").value = me.fullName || "";
+                    document.getElementById("profilePhone").value = me.phone || "";
+                    document.getElementById("profileEmail").value = me.email || "";
+                    document.getElementById("profileCreated").value = Rab.formatDate(me.createdAt);
+                    localStorage.setItem("rabbent_user", JSON.stringify(me));
+                } catch (e) {
+                    document.getElementById("profileError").innerHTML = '<div class="alert-elegant error mb-3">' + Rab.escapeHtml(e.message) + "</div>";
+                }
+            }
+
+            document.getElementById("profileForm").addEventListener("submit", async function (ev) {
+                ev.preventDefault();
+                var btn = document.getElementById("profileSaveBtn");
+                btn.disabled = true;
+                try {
+                    var updated = await Rab.api("/api/auth/profile", {
+                        method: "PUT",
+                        body: {
+                            fullName: document.getElementById("profileName").value.trim(),
+                            phone: document.getElementById("profilePhone").value.trim() || null
+                        }
+                    });
+                    localStorage.setItem("rabbent_user", JSON.stringify(updated));
+                    document.getElementById("sidebarName").textContent = updated.fullName;
+                    Rab.toast("Profile updated.", "success");
+                } catch (e) {
+                    Rab.toast(e.message, "error");
+                } finally {
+                    btn.disabled = false;
+                }
+            });
+
+            document.getElementById("passwordForm").addEventListener("submit", async function (ev) {
+                ev.preventDefault();
+                var btn = document.getElementById("passwordSaveBtn");
+                btn.disabled = true;
+                try {
+                    await Rab.api("/api/auth/change-password", {
+                        method: "PUT",
+                        body: {
+                            currentPassword: document.getElementById("currentPassword").value,
+                            newPassword: document.getElementById("newPassword").value
+                        }
+                    });
+                    Rab.toast("Password changed successfully.", "success");
+                    document.getElementById("passwordForm").reset();
+                } catch (e) {
+                    Rab.toast(e.message, "error");
+                } finally {
+                    btn.disabled = false;
+                }
+            });
+
+            async function loadOrders() {
+                var list = document.getElementById("ordersList");
+                list.innerHTML = '<div class="skeleton" style="height:90px;margin-bottom:.8rem"></div><div class="skeleton" style="height:90px"></div>';
+                try {
+                    var data = await Rab.api("/api/orders?page=1&pageSize=50");
+                    var orders = data.items || [];
+                    if (!orders.length) {
+                        list.innerHTML = '<div class="empty-state"><i class="bi bi-receipt"></i><h3>No orders yet</h3><p>Your orders will appear here after checkout.</p><a class="btn btn-ink" href="/shop">Start shopping</a></div>';
+                        return;
+                    }
+                    list.innerHTML = orders.map(function (o) {
+                        var canCancel = o.status === "Pending" || o.status === "Confirmed";
+                        return '<div class="order-card">' +
+                            '<div class="order-card__head">' +
+                                '<div><strong>' + Rab.escapeHtml(o.orderNumber) + "</strong><div class=\"text-muted-soft text-xs\">" + Rab.formatDateTime(o.createdAt) + "</div></div>" +
+                                '<div class="d-flex align-items-center gap-2">' + Rab.statusPill(o.status) + "</div>" +
+                            "</div>" +
+                            '<div class="order-card__body">' +
+                                '<div class="line"><span class="text-muted-soft">' + o.itemCount + " item" + (o.itemCount === 1 ? "" : "s") + "</span><strong>" + Rab.money(o.totalAmount) + "</strong></div>" +
+                                '<div class="d-flex gap-2 mt-2">' +
+                                    '<button class="btn btn-sm btn-outline-ink" data-view="' + o.id + '">View details</button>' +
+                                    (canCancel ? '<button class="btn btn-sm btn-danger-soft" data-cancel="' + o.id + '">Cancel order</button>' : "") +
+                                "</div>" +
+                            "</div>" +
+                        "</div>";
+                    }).join("");
+
+                    list.querySelectorAll("[data-view]").forEach(function (btn) {
+                        btn.addEventListener("click", function () { openOrder(btn.getAttribute("data-view")); });
+                    });
+                    list.querySelectorAll("[data-cancel]").forEach(function (btn) {
+                        btn.addEventListener("click", async function () {
+                            if (!confirm("Cancel this order? Stock will be returned.")) return;
+                            try {
+                                await Rab.api("/api/orders/" + btn.getAttribute("data-cancel") + "/cancel", {
+                                    method: "POST",
+                                    body: { reason: "Cancelled from account" }
+                                });
+                                Rab.toast("Order cancelled.", "success");
+                                loadOrders();
+                            } catch (e) {
+                                Rab.toast(e.message, "error");
+                            }
+                        });
+                    });
+                } catch (e) {
+                    list.innerHTML = '<div class="alert-elegant error">' + Rab.escapeHtml(e.message) + "</div>";
+                }
+            }
+
+            async function openOrder(id) {
+                if (!orderModal) orderModal = new bootstrap.Modal(document.getElementById("orderModal"));
+                var body = document.getElementById("orderModalBody");
+                body.innerHTML = '<div class="text-center py-4"><div class="page-loader__spinner mx-auto"></div></div>';
+                orderModal.show();
+                try {
+                    var order = await Rab.api("/api/orders/" + id);
+                    body.innerHTML =
+                        '<div class="d-flex justify-content-between mb-3"><strong>' + Rab.escapeHtml(order.orderNumber) + "</strong>" + Rab.statusPill(order.status) + "</div>" +
+                        '<div class="mb-3">' + (order.items || []).map(function (i) {
+                            return '<div class="order-line"><span>' + Rab.escapeHtml(i.productName) +
+                                ' <span class="text-muted-soft">' + Rab.escapeHtml(i.size) + "/" + Rab.escapeHtml(i.color) + " × " + i.quantity + "</span></span><strong>" + Rab.money(i.lineTotal) + "</strong></div>";
+                        }).join("") + "</div>" +
+                        '<div class="summary-row"><span>Subtotal</span><span>' + Rab.money(order.subtotal) + "</span></div>" +
+                        '<div class="summary-row"><span>Delivery</span><span>' + Rab.money(order.deliveryFee) + "</span></div>" +
+                        (order.discountAmount > 0 ? '<div class="summary-row"><span>Discount</span><span class="text-success-soft">- ' + Rab.money(order.discountAmount) + "</span></div>" : "") +
+                        '<div class="summary-row total"><span>Total</span><span>' + Rab.money(order.totalAmount) + "</span></div>" +
+                        '<div class="divider"></div>' +
+                        '<div class="text-xs text-muted-soft"><strong class="text-dark">Delivery to</strong><br>' +
+                        Rab.escapeHtml(order.shippingFullName) + " · " + Rab.escapeHtml(order.shippingPhone) + "<br>" +
+                        Rab.escapeHtml(order.shippingAddressLine1) + (order.shippingAddressLine2 ? ", " + Rab.escapeHtml(order.shippingAddressLine2) : "") + "<br>" +
+                        Rab.escapeHtml(order.shippingCity) + ", " + Rab.escapeHtml(order.shippingCountry) + "</div>";
+                } catch (e) {
+                    body.innerHTML = '<div class="alert-elegant error">' + Rab.escapeHtml(e.message) + "</div>";
+                }
+            }
+
+            document.getElementById("refreshOrders").addEventListener("click", loadOrders);
+
+            async function loadAddresses() {
+                var list = document.getElementById("addressList");
+                try {
+                    var addresses = await Rab.api("/api/addresses");
+                    if (!addresses.length) {
+                        list.innerHTML = '<p class="text-muted-soft text-xs mb-0">No saved addresses yet.</p>';
+                        return;
+                    }
+                    list.innerHTML = addresses.map(function (a) {
+                        return '<div class="address-option' + (a.isDefault ? " active" : "") + '">' +
+                            '<div class="w-100 d-flex justify-content-between gap-2">' +
+                                "<div><strong>" + Rab.escapeHtml(a.label) + " · " + Rab.escapeHtml(a.fullName) + "</strong>" +
+                                '<span>' + Rab.escapeHtml(a.addressLine1) + (a.addressLine2 ? ", " + Rab.escapeHtml(a.addressLine2) : "") + "</span>" +
+                                '<span>' + Rab.escapeHtml(a.city) + " · " + Rab.escapeHtml(a.phone) + "</span>" +
+                                (a.isDefault ? '<span class="badge-soft badge-soft--light mt-1">Default</span>' : "") +
+                                "</div>" +
+                                '<div class="d-flex flex-column gap-1">' +
+                                    (!a.isDefault ? '<button class="btn btn-sm btn-ghost" data-default="' + a.id + '">Set default</button>' : "") +
+                                    '<button class="btn btn-sm btn-danger-soft" data-del="' + a.id + '">Delete</button>' +
+                                "</div>" +
+                            "</div>" +
+                        "</div>";
+                    }).join("");
+
+                    list.querySelectorAll("[data-default]").forEach(function (btn) {
+                        btn.addEventListener("click", async function () {
+                            try {
+                                await Rab.api("/api/addresses/" + btn.getAttribute("data-default") + "/set-default", { method: "PUT" });
+                                loadAddresses();
+                            } catch (e) { Rab.toast(e.message, "error"); }
+                        });
+                    });
+                    list.querySelectorAll("[data-del]").forEach(function (btn) {
+                        btn.addEventListener("click", async function () {
+                            if (!confirm("Delete this address?")) return;
+                            try {
+                                await Rab.api("/api/addresses/" + btn.getAttribute("data-del"), { method: "DELETE" });
+                                Rab.toast("Address removed.", "success");
+                                loadAddresses();
+                            } catch (e) { Rab.toast(e.message, "error"); }
+                        });
+                    });
+                } catch (e) {
+                    list.innerHTML = '<div class="alert-elegant error">' + Rab.escapeHtml(e.message) + "</div>";
+                }
+            }
+
+            document.getElementById("toggleAddressForm").addEventListener("click", function () {
+                var form = document.getElementById("addressForm");
+                form.hidden = !form.hidden;
+                if (!form.hidden && me) {
+                    document.getElementById("addrFullName").value = me.fullName || "";
+                    document.getElementById("addrPhone").value = me.phone || "";
+                }
+            });
+            document.getElementById("cancelAddressForm").addEventListener("click", function () {
+                document.getElementById("addressForm").hidden = true;
+            });
+
+            document.getElementById("addressForm").addEventListener("submit", async function (ev) {
+                ev.preventDefault();
+                var btn = document.getElementById("addressSaveBtn");
+                btn.disabled = true;
+                try {
+                    await Rab.api("/api/addresses", {
+                        method: "POST",
+                        body: {
+                            label: document.getElementById("addrLabel").value.trim() || "Home",
+                            fullName: document.getElementById("addrFullName").value.trim(),
+                            phone: document.getElementById("addrPhone").value.trim(),
+                            addressLine1: document.getElementById("addrLine1").value.trim(),
+                            addressLine2: document.getElementById("addrLine2").value.trim() || null,
+                            city: document.getElementById("addrCity").value.trim(),
+                            state: document.getElementById("addrState").value.trim() || null,
+                            postalCode: document.getElementById("addrPostal").value.trim() || null,
+                            country: document.getElementById("addrCountry").value.trim() || "Pakistan",
+                            isDefault: document.getElementById("addrDefault").checked
+                        }
+                    });
+                    Rab.toast("Address saved.", "success");
+                    document.getElementById("addressForm").reset();
+                    document.getElementById("addressForm").hidden = true;
+                    document.getElementById("addrCountry").value = "Pakistan";
+                    loadAddresses();
+                } catch (e) {
+                    Rab.toast(e.message, "error");
+                } finally {
+                    btn.disabled = false;
+                }
+            });
+
+            loadMe();
+            if (window.location.hash === "#orders") showPanel("panelOrders");
+        })();
+    </script>
+}

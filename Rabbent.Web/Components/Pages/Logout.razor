@@ -1,0 +1,30 @@
+@page "/logout"
+@layout CustomerLayout
+@inject IAuthState AuthState
+
+<PageTitle>Sign out | RABBENT</PageTitle>
+
+<section class="rb-auth">
+    <div class="rb-auth__card">
+        <p class="rb-eyebrow">RABBENT account</p>
+        <h1>Sign out</h1>
+
+        @if (AuthState.Current is { IsExpired: false } session)
+        {
+            <p class="rb-auth__intro">
+                You are signed in as <strong>@session.User.Email</strong>. Sign out of this browser?
+            </p>
+
+            <form method="post" action="/auth/logout" class="rb-form">
+                <AntiforgeryToken />
+                <button type="submit" class="rb-btn rb-btn--primary">Sign out</button>
+                <a class="rb-btn rb-btn--ghost" href="/account">Cancel</a>
+            </form>
+        }
+        else
+        {
+            <p class="rb-auth__intro">You are not currently signed in.</p>
+            <a class="rb-btn rb-btn--primary" href="/login">Go to sign in</a>
+        }
+    </div>
+</section>

@@ -1,0 +1,52 @@
+@page "/logout"
+@layout CustomerLayout
+@inject IAuthenticationService Authentication
+@inject IAuthState AuthState
+@inject NavigationManager Navigation
+
+<PageTitle>Sign out | RABBENT</PageTitle>
+
+<section class="rb-auth">
+    <div class="rb-auth__card">
+        <p class="rb-eyebrow">RABBENT account</p>
+        <h1>Sign out</h1>
+
+        @if (AuthState.Current is { IsExpired: false } session)
+        {
+            <p class="rb-auth__intro">
+                You are signed in as <strong>@session.User.Email</strong>. Sign out on this device?
+            </p>
+
+            <div class="rb-form">
+                <button type="button" class="rb-btn rb-btn--primary" @onclick="SignOutAsync" disabled="@_busy">
+                    @(_busy ? "Signing out\u2026" : "Sign out")
+                </button>
+                <a class="rb-btn rb-btn--ghost" href="/account">Cancel</a>
+            </div>
+        }
+        else
+        {
+            <p class="rb-auth__intro">You are not currently signed in.</p>
+            <a class="rb-btn rb-btn--primary" href="/login">Go to sign in</a>
+        }
+    </div>
+</section>
+
+@code {
+    private bool _busy;
+
+    private async Task SignOutAsync()
+    {
+        _busy = true;
+
+        try
+        {
+            await Authentication.LogoutAsync();
+            Navigation.NavigateTo("/login");
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+}

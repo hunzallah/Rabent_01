@@ -1,0 +1,141 @@
+@page "/product/{Id:int}"
+@layout CustomerLayout
+@inject IApiClient Api
+@inject IAuthState AuthState
+@inject IJSRuntime JS
+
+<PageTitle>@(_product?.Name ?? "Piece") | RABBENT</PageTitle>
+
+@if (_busy) { <LoadingIndicator Label="Loading piece" /> }
+else if (_error is not null) { <ErrorMessage Title="Piece unavailable" Message="@_error" /> <a href="/shop">Return to shop</a> }
+else if (_product is not null)
+{
+    <div class="rb-product-detail">
+        <div class="rb-product-detail__image"><img src="@(string.IsNullOrWhiteSpace(_product.ImageUrl) ? "/images/product-placeholder.svg" : _product.ImageUrl)" alt="@_product.Name" /></div>
+        <div class="rb-product-detail__info">
+            <p class="rb-eyebrow">@_product.CategoryName</p><h1>@_product.Name</h1>
+            @if (_product.AverageRating > 0) { <p class="rb-product-rating">@_product.AverageRating.ToString("0.0") / 5 · @_product.ReviewCount reviews</p> }
+            <p class="rb-product-card__price">Rs @_product.EffectivePrice.ToString("N0")</p>
+            @if (!string.IsNullOrWhiteSpace(_product.Description)) { <p>@_product.Description</p> }
+            @if (_product.Variants.Count > 0)
+            {
+                <div class="rb-field"><label for="variant">Size · colour</label><InputSelect id="variant" class="rb-select" @bind-Value="_variantId"><option value="0">Choose an option</option>@foreach (var variant in _product.Variants.Where(v => v.IsActive)) { <option value="@variant.Id" disabled="@(!variant.InStock)">@variant.Size · @variant.Color @(!variant.InStock ? "· Sold out" : $"· {variant.StockQuantity} available")</option> }</InputSelect></div>
+                <button class="rb-btn rb-btn--primary" @onclick="AddToCartAsync" disabled="@_saving">@(_saving ? "Adding…" : "Add to cart")</button>
+            }
+            else { <p class="rb-text-muted">No options are currently available.</p> }
+            @if (AuthState.IsAuthenticated) { <button class="rb-btn rb-btn--ghost" @onclick="SaveToWishlistAsync" disabled="@_saving">Save to wishlist</button> }
+            @if (_notice is not null) { <p class="rb-feedback" role="status">@_notice</p> }
+            <a href="/shop">← Back to the collection</a>
+        </div>
+    </div>
+    <section class="rb-product-reviews">
+        <div class="rb-page-header"><div><p class="rb-eyebrow">Customer notes</p><h2>Reviews (@_reviews.Count)</h2></div></div>
+        @if (AuthState.IsAuthenticated)
+        {
+            @if (_myReview is null || _editingReview)
+            {
+            <EditForm Model="_reviewDraft" OnValidSubmit="SubmitReviewAsync" class="rb-card rb-review-form">
+                <DataAnnotationsValidator /><FormValidationSummary />
+                <div class="rb-field"><label>Rating</label><InputSelect class="rb-select" @bind-Value="_reviewDraft.Rating"><option value="5">5 · Excellent</option><option value="4">4 · Very good</option><option value="3">3 · Good</option><option value="2">2 · Fair</option><option value="1">1 · Poor</option></InputSelect></div>
+                <div class="rb-field"><label>Your review</label><InputTextArea class="rb-textarea" @bind-Value="_reviewDraft.Comment" maxlength="1200" placeholder="Share your thoughts on this piece" /></div>
+                <button class="rb-btn rb-btn--ghost" disabled="@_reviewBusy">@(_myReview is null ? "Submit review" : "Save changes")</button>
+                @if (_myReview is not null) { <button type="button" class="rb-text-button" @onclick="() => _editingReview = false">Cancel</button> }
+            </EditForm>
+            }
+            else
+            {
+                <div class="rb-card rb-review-form"><p>Your review: @(_myReview.IsApproved ? "published" : "awaiting approval")</p><p>Rating: @_myReview.Rating / 5</p>@if (!string.IsNullOrWhiteSpace(_myReview.Comment)) { <p>@_myReview.Comment</p> }<button class="rb-btn rb-btn--ghost" @onclick="BeginEditReview">Edit my review</button><button class="rb-text-button" @onclick="DeleteMyReviewAsync" disabled="@_reviewBusy">Delete my review</button></div>
+            }
+        }
+        @if (_reviewNotice is not null) { <p class="rb-feedback" role="status">@_reviewNotice</p> }
+        @if (_reviews.Count == 0) { <p class="rb-text-muted">No approved reviews yet.</p> }
+        else { <div class="rb-review-list">@foreach (var review in _reviews) { <article class="rb-card"><div class="rb-review-heading"><strong>@review.UserName</strong><span>@(new string('★', review.Rating))@(new string('☆', 5 - review.Rating))</span></div><p class="rb-text-muted">@review.CreatedAt.ToLocalTime().ToString("dd MMM yyyy")</p>@if (!string.IsNullOrWhiteSpace(review.Comment)) { <p>@review.Comment</p> }</article> }</div> }
+    </section>
+}
+
+@code {
+    [Parameter] public int Id { get; set; }
+    private ProductDetails? _product;
+    private int _variantId;
+    private bool _busy = true;
+    private bool _saving;
+    private string? _error;
+    private string? _notice;
+    private List<ReviewCard> _reviews = [];
+    private readonly ReviewRequestData _reviewDraft = new();
+    private bool _reviewBusy;
+    private string? _reviewNotice;
+    private ReviewCard? _myReview;
+    private bool _editingReview;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        _busy = true; _error = null;
+        try
+        {
+            _product = await Api.GetAsync<ProductDetails>($"api/products/{Id}");
+            _reviewDraft.ProductId = Id;
+            var reviews = await Api.GetAsync<PageResult<ReviewCard>>($"api/reviews/product/{Id}?page=1&pageSize=10");
+            _reviews = reviews?.Items ?? [];
+            _myReview = null;
+            if (AuthState.IsAuthenticated)
+            {
+                var mine = await Api.GetAsync<PageResult<ReviewCard>>("api/reviews/my?page=1&pageSize=100");
+                _myReview = mine?.Items.FirstOrDefault(review => review.ProductId == Id);
+                if (_myReview is not null) { _reviewDraft.Rating = _myReview.Rating; _reviewDraft.Comment = _myReview.Comment; }
+            }
+        }
+        catch (Exception ex) { _error = ex is ApiException ? ex.Message : "Please try again in a moment."; }
+        finally { _busy = false; }
+    }
+
+    private async Task AddToCartAsync()
+    {
+        if (!AuthState.IsAuthenticated) { _notice = "Sign in to add pieces to your cart."; return; }
+        if (_variantId <= 0) { _notice = "Choose a size and colour first."; return; }
+        await RunActionAsync(async () => { await Api.PostAsync<AddCartLine, CartData>("api/cart/items", new AddCartLine { ProductVariantId = _variantId }); _notice = "Added to your cart."; });
+    }
+
+    private async Task SaveToWishlistAsync() => await RunActionAsync(async () => { await Api.PostAsync<object, WishlistProduct>("api/wishlist", new { productId = Id }); _notice = "Saved to your wishlist."; });
+
+    private async Task SubmitReviewAsync()
+    {
+        _reviewBusy = true; _reviewNotice = null;
+        try
+        {
+            if (_myReview is null)
+            {
+                _myReview = await Api.PostAsync<ReviewRequestData, ReviewCard>("api/reviews", _reviewDraft);
+                _reviewNotice = "Your review has been submitted for approval.";
+                _reviewDraft.Comment = null;
+            }
+            else
+            {
+                _myReview = await Api.PutAsync<ReviewRequestData, ReviewCard>($"api/reviews/{_myReview.Id}", _reviewDraft);
+                _reviewNotice = "Your changes have been submitted for approval.";
+                _editingReview = false;
+            }
+        }
+        catch (Exception ex) { _reviewNotice = ex is ApiException ? ex.Message : "Could not submit your review."; }
+        finally { _reviewBusy = false; }
+    }
+
+    private void BeginEditReview() { _reviewDraft.Rating = _myReview?.Rating ?? 5; _reviewDraft.Comment = _myReview?.Comment; _editingReview = true; }
+
+    private async Task DeleteMyReviewAsync()
+    {
+        if (_myReview is null || !await JS.InvokeAsync<bool>("confirm", "Delete your review?")) return;
+        _reviewBusy = true; _reviewNotice = null;
+        try { await Api.DeleteAsync($"api/reviews/{_myReview.Id}"); _myReview = null; _reviewDraft.Comment = null; _reviewDraft.Rating = 5; _reviewNotice = "Your review has been deleted."; }
+        catch (Exception ex) { _reviewNotice = ex is ApiException ? ex.Message : "Could not delete your review."; }
+        finally { _reviewBusy = false; }
+    }
+
+    private async Task RunActionAsync(Func<Task> action)
+    {
+        _saving = true; _notice = null;
+        try { await action(); }
+        catch (Exception ex) { _notice = ex is ApiException ? ex.Message : "The request could not be completed."; }
+        finally { _saving = false; }
+    }
+}

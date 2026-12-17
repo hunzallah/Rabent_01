@@ -1,0 +1,272 @@
+@{
+    ViewData["Title"] = "Shop the Collection";
+    ViewData["Page"] = "shop";
+}
+
+<section class="page-hero">
+    <div class="container-xl">
+        <div class="breadcrumb-line"><a href="/">Home</a> &nbsp;/&nbsp; Shop</div>
+        <h1>The collection</h1>
+        <p>Timeless separates, modern silhouettes and everyday essentials in a considered neutral palette.</p>
+    </div>
+</section>
+
+<section class="section-sm">
+    <div class="container-xl">
+        <div class="row g-4">
+            <div class="col-lg-3">
+                <aside class="shop-filters">
+                    <div class="d-flex align-items-center justify-content-between mb-2">
+                        <h5 class="mb-0" style="font-size:1.3rem">Filters</h5>
+                        <button type="button" class="btn btn-sm btn-ghost" id="resetFilters">Reset</button>
+                    </div>
+
+                    <div class="filter-group">
+                        <h6>Category</h6>
+                        <div id="categoryFilters">
+                            <div class="skeleton" style="height:14px;margin-bottom:.6rem"></div>
+                            <div class="skeleton" style="height:14px;margin-bottom:.6rem;width:70%"></div>
+                        </div>
+                    </div>
+
+                    <div class="filter-group">
+                        <h6>Size</h6>
+                        <div class="filter-swatches" id="sizeFilters">
+                            <button type="button" class="filter-chip" data-size="">All</button>
+                            <button type="button" class="filter-chip" data-size="S">S</button>
+                            <button type="button" class="filter-chip" data-size="M">M</button>
+                            <button type="button" class="filter-chip" data-size="L">L</button>
+                            <button type="button" class="filter-chip" data-size="30">30</button>
+                            <button type="button" class="filter-chip" data-size="32">32</button>
+                            <button type="button" class="filter-chip" data-size="40">40</button>
+                            <button type="button" class="filter-chip" data-size="41">41</button>
+                            <button type="button" class="filter-chip" data-size="42">42</button>
+                            <button type="button" class="filter-chip" data-size="One Size">One Size</button>
+                        </div>
+                    </div>
+
+                    <div class="filter-group">
+                        <h6>Colour</h6>
+                        <div class="filter-swatches" id="colorFilters">
+                            <button type="button" class="filter-chip" data-color="">All</button>
+                            <button type="button" class="filter-chip" data-color="Black">Black</button>
+                            <button type="button" class="filter-chip" data-color="White">White</button>
+                            <button type="button" class="filter-chip" data-color="Beige">Beige</button>
+                            <button type="button" class="filter-chip" data-color="Pink">Pink</button>
+                            <button type="button" class="filter-chip" data-color="Blue">Blue</button>
+                            <button type="button" class="filter-chip" data-color="Navy">Navy</button>
+                            <button type="button" class="filter-chip" data-color="Tan">Tan</button>
+                        </div>
+                    </div>
+
+                    <div class="filter-group">
+                        <h6>Price range</h6>
+                        <div class="price-inputs">
+                            <input type="number" class="form-control" id="minPrice" placeholder="Min" min="0" />
+                            <input type="number" class="form-control" id="maxPrice" placeholder="Max" min="0" />
+                        </div>
+                        <button type="button" class="btn btn-ink btn-sm w-100 mt-2" id="applyPrice">Apply price</button>
+                    </div>
+                </aside>
+            </div>
+
+            <div class="col-lg-9">
+                <div class="shop-toolbar">
+                    <div class="result-count" id="resultCount">Loading products…</div>
+                    <div class="d-flex align-items-center gap-3">
+                        <label for="sortSelect" class="text-xs text-muted-soft mb-0">Sort</label>
+                        <select class="form-select form-select-sm" id="sortSelect" style="width:auto">
+                            <option value="newest">Newest</option>
+                            <option value="price_asc">Price: low to high</option>
+                            <option value="price_desc">Price: high to low</option>
+                            <option value="name">Name</option>
+                            <option value="oldest">Oldest</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="product-grid" id="shopGrid"></div>
+                <div class="pager" id="shopPager"></div>
+            </div>
+        </div>
+    </div>
+</section>
+
+@section Scripts {
+    <script>
+        (function () {
+            var state = {
+                page: 1,
+                pageSize: 12,
+                search: "",
+                categoryId: null,
+                size: "",
+                color: "",
+                minPrice: null,
+                maxPrice: null,
+                sortBy: "newest"
+            };
+            var categories = [];
+
+            function readQuery() {
+                var params = new URLSearchParams(window.location.search);
+                state.search = params.get("search") || "";
+                state.sortBy = params.get("sort") || "newest";
+                state.size = params.get("size") || "";
+                state.color = params.get("color") || "";
+                state.minPrice = params.get("minPrice") ? Number(params.get("minPrice")) : null;
+                state.maxPrice = params.get("maxPrice") ? Number(params.get("maxPrice")) : null;
+                var cat = params.get("category");
+                state.categoryRaw = cat || "";
+                state.page = params.get("page") ? Math.max(1, parseInt(params.get("page"), 10)) : 1;
+            }
+
+            function syncQuery() {
+                var params = new URLSearchParams();
+                if (state.search) params.set("search", state.search);
+                if (state.categoryId) params.set("category", state.categoryId);
+                if (state.size) params.set("size", state.size);
+                if (state.color) params.set("color", state.color);
+                if (state.minPrice !== null && !isNaN(state.minPrice)) params.set("minPrice", state.minPrice);
+                if (state.maxPrice !== null && !isNaN(state.maxPrice)) params.set("maxPrice", state.maxPrice);
+                if (state.sortBy && state.sortBy !== "newest") params.set("sort", state.sortBy);
+                if (state.page > 1) params.set("page", state.page);
+                var qs = params.toString();
+                history.replaceState(null, "", "/shop" + (qs ? "?" + qs : ""));
+            }
+
+            function renderCategoryFilters() {
+                var wrap = document.getElementById("categoryFilters");
+                var html = '<label class="filter-option"><input type="radio" name="cat" value="" ' + (!state.categoryId ? "checked" : "") + '> All categories</label>';
+                html += categories.map(function (c) {
+                    return '<label class="filter-option"><input type="radio" name="cat" value="' + c.id + '" ' +
+                        (String(state.categoryId) === String(c.id) ? "checked" : "") + "> " + Rab.escapeHtml(c.name) +
+                        ' <span class="text-muted-soft ms-auto text-xs">' + (c.productCount || 0) + "</span></label>";
+                }).join("");
+                wrap.innerHTML = html;
+                wrap.querySelectorAll("input[name=cat]").forEach(function (input) {
+                    input.addEventListener("change", function () {
+                        state.categoryId = input.value ? Number(input.value) : null;
+                        state.page = 1;
+                        load();
+                    });
+                });
+            }
+
+            function markChips() {
+                document.querySelectorAll("#sizeFilters .filter-chip").forEach(function (btn) {
+                    btn.classList.toggle("active", btn.getAttribute("data-size") === state.size);
+                });
+                document.querySelectorAll("#colorFilters .filter-chip").forEach(function (btn) {
+                    btn.classList.toggle("active", btn.getAttribute("data-color") === state.color);
+                });
+            }
+
+            function buildParams() {
+                var params = new URLSearchParams();
+                params.set("page", state.page);
+                params.set("pageSize", state.pageSize);
+                if (state.search) params.set("search", state.search);
+                if (state.categoryId) params.set("categoryId", state.categoryId);
+                if (state.size) params.set("size", state.size);
+                if (state.color) params.set("color", state.color);
+                if (state.minPrice !== null && !isNaN(state.minPrice)) params.set("minPrice", state.minPrice);
+                if (state.maxPrice !== null && !isNaN(state.maxPrice)) params.set("maxPrice", state.maxPrice);
+                if (state.sortBy) params.set("sortBy", state.sortBy);
+                return params.toString();
+            }
+
+            async function load() {
+                var grid = document.getElementById("shopGrid");
+                var pager = document.getElementById("shopPager");
+                var count = document.getElementById("resultCount");
+                grid.innerHTML = Rab.skeletonCards(6);
+                pager.innerHTML = "";
+                count.textContent = "Loading products…";
+                syncQuery();
+                try {
+                    var data = await Rab.api("/api/products?" + buildParams());
+                    var items = (data && data.items) || [];
+                    count.textContent = (data.totalCount || 0) + " product" + (data.totalCount === 1 ? "" : "s") +
+                        (state.search ? ' for "' + state.search + '"' : "");
+                    if (!items.length) {
+                        grid.innerHTML = '<div class="empty-state" style="grid-column:1/-1"><i class="bi bi-search"></i><h3>Nothing matches yet</h3><p>Try adjusting your filters or explore the full collection.</p><a class="btn btn-ink" href="/shop">Shop all</a></div>';
+                        return;
+                    }
+                    grid.innerHTML = items.map(Rab.productCard).join("");
+                    Rab.renderPager(pager, data.page, data.totalPages, function (p) {
+                        state.page = p;
+                        load();
+                        window.scrollTo({ top: 260, behavior: "smooth" });
+                    });
+                } catch (e) {
+                    count.textContent = "Unable to load products";
+                    grid.innerHTML = '<div class="alert-elegant error" style="grid-column:1/-1">' + Rab.escapeHtml(e.message) + "</div>";
+                }
+            }
+
+            async function init() {
+                readQuery();
+                try {
+                    categories = await Rab.api("/api/categories");
+                } catch (e) {
+                    categories = [];
+                }
+
+                if (state.categoryRaw) {
+                    if (/^\d+$/.test(state.categoryRaw)) {
+                        state.categoryId = Number(state.categoryRaw);
+                    } else {
+                        var match = categories.find(function (c) {
+                            return c.name.toLowerCase() === state.categoryRaw.toLowerCase();
+                        });
+                        if (match) state.categoryId = match.id;
+                    }
+                }
+
+                document.getElementById("sortSelect").value = state.sortBy;
+                document.getElementById("minPrice").value = state.minPrice !== null ? state.minPrice : "";
+                document.getElementById("maxPrice").value = state.maxPrice !== null ? state.maxPrice : "";
+                renderCategoryFilters();
+                markChips();
+
+                document.querySelectorAll("#sizeFilters .filter-chip").forEach(function (btn) {
+                    btn.addEventListener("click", function () {
+                        state.size = btn.getAttribute("data-size") || "";
+                        state.page = 1;
+                        markChips();
+                        load();
+                    });
+                });
+                document.querySelectorAll("#colorFilters .filter-chip").forEach(function (btn) {
+                    btn.addEventListener("click", function () {
+                        state.color = btn.getAttribute("data-color") || "";
+                        state.page = 1;
+                        markChips();
+                        load();
+                    });
+                });
+                document.getElementById("sortSelect").addEventListener("change", function (e) {
+                    state.sortBy = e.target.value;
+                    state.page = 1;
+                    load();
+                });
+                document.getElementById("applyPrice").addEventListener("click", function () {
+                    var min = document.getElementById("minPrice").value;
+                    var max = document.getElementById("maxPrice").value;
+                    state.minPrice = min !== "" ? Number(min) : null;
+                    state.maxPrice = max !== "" ? Number(max) : null;
+                    state.page = 1;
+                    load();
+                });
+                document.getElementById("resetFilters").addEventListener("click", function () {
+                    window.location.href = "/shop";
+                });
+
+                load();
+            }
+
+            init();
+        })();
+    </script>
+}

@@ -1,0 +1,40 @@
+﻿@page "/wishlist"
+@attribute [Authorize]
+@layout CustomerLayout
+@inject IApiClient Api
+@inject IAuthState AuthState
+
+<PageTitle>Wishlist | RABBENT</PageTitle>
+<div class="rb-page-header"><div><p class="rb-eyebrow">Saved for later</p><h1>Your wishlist</h1></div></div>
+@if (!AuthState.IsAuthenticated) { <EmptyState Title="Sign in to view your wishlist" Description="Save pieces and find them here whenever you return."><a class="rb-btn rb-btn--primary" href="/login?returnUrl=/wishlist">Sign in</a></EmptyState> }
+else if (_busy) { <LoadingIndicator Label="Loading wishlist" /> }
+else if (_error is not null) { <ErrorMessage Title="Wishlist unavailable" Message="@_error" /> }
+else if (_items.Count == 0) { <EmptyState Title="Nothing saved yet" Description="Keep your favourite pieces close while you browse."><a class="rb-btn rb-btn--primary" href="/shop">Explore the collection</a></EmptyState> }
+else
+{
+    <div class="rb-product-grid">
+        @foreach (var item in _items)
+        {
+            <article class="rb-product-card"><a class="rb-product-card__image" href="/product/@item.ProductId"><img src="@(item.ImageUrl ?? "/images/product-placeholder.svg")" alt="@item.ProductName" loading="lazy" /></a><div class="rb-product-card__body"><h2><a href="/product/@item.ProductId">@item.ProductName</a></h2><p class="rb-product-card__price">Rs @item.EffectivePrice.ToString("N0")</p><button class="rb-text-button" @onclick="() => RemoveAsync(item.ProductId)">Remove from wishlist</button></div></article>
+        }
+    </div>
+}
+
+@code {
+    private List<WishlistProduct> _items = [];
+    private bool _busy = true;
+    private string? _error;
+    protected override async Task OnInitializedAsync()
+    {
+        if (!AuthState.IsAuthenticated) { _busy = false; return; }
+        try { _items = await Api.GetAsync<List<WishlistProduct>>("api/wishlist") ?? []; }
+        catch (Exception ex) { _error = ex is ApiException ? ex.Message : "Please try again."; }
+        finally { _busy = false; }
+    }
+    private async Task RemoveAsync(int id)
+    {
+        try { await Api.DeleteAsync($"api/wishlist/product/{id}"); _items.RemoveAll(x => x.ProductId == id); }
+        catch (Exception ex) { _error = ex is ApiException ? ex.Message : "Could not remove this piece."; }
+    }
+}
+

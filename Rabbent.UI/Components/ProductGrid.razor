@@ -1,0 +1,32 @@
+@if (Products.Count == 0)
+{
+    <EmptyState Title="No pieces found" Description="Try changing your search or filters.">
+        <a class="rb-btn rb-btn--ghost" href="/shop">Clear filters</a>
+    </EmptyState>
+}
+else
+{
+    <div class="rb-product-grid">
+        @foreach (var product in Products)
+        {
+            <article class="rb-product-card" @key="product.Id">
+                <a class="rb-product-card__image" href="/product/@product.Id" aria-label="View @product.Name">
+                    <img src="@(string.IsNullOrWhiteSpace(product.ImageUrl) ? "/images/product-placeholder.svg" : product.ImageUrl)" alt="@product.Name" loading="lazy" />
+                    @if (!product.InStock)
+                    {
+                        <span class="rb-badge">Sold out</span>
+                    }
+                </a>
+                <div class="rb-product-card__body">
+                    <p class="rb-eyebrow">@product.CategoryName</p>
+                    <h2><a href="/product/@product.Id">@product.Name</a></h2>
+                    <p class="rb-product-card__price">Rs @product.EffectivePrice.ToString("N0")</p>
+                </div>
+            </article>
+        }
+    </div>
+}
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<ProductCard> Products { get; set; } = [];
+}

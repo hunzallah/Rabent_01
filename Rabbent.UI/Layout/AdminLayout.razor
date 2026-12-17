@@ -1,0 +1,71 @@
+@inherits LayoutComponentBase
+@implements IDisposable
+@inject IAuthState AuthState
+
+<div class="rb-admin">
+    <aside class="rb-admin__sidebar">
+        <NavLink class="rb-brand rb-brand--admin" href="/admin" Match="NavLinkMatch.Prefix" aria-label="RABBENT admin home">
+            <span class="rb-brand__mark">R</span>
+            <span class="rb-brand__name">RABBENT</span>
+        </NavLink>
+
+        <p class="rb-admin__eyebrow">Administration</p>
+
+        <nav class="rb-admin__nav" aria-label="Admin navigation">
+            <NavLink href="/admin" Match="NavLinkMatch.All">Overview</NavLink>
+            <NavLink href="/admin/products">Products</NavLink>
+            <NavLink href="/admin/categories">Categories</NavLink>
+            <NavLink href="/admin/orders">Orders</NavLink>
+            <NavLink href="/admin/users">Users</NavLink>
+            <NavLink href="/admin/addresses">Addresses</NavLink>
+            <NavLink href="/admin/inventory">Inventory</NavLink>
+            <NavLink href="/admin/variants">Variants</NavLink>
+            <NavLink href="/admin/coupons">Coupons</NavLink>
+            <NavLink href="/admin/banners">Banners</NavLink>
+            <NavLink href="/admin/delivery-locations">Delivery areas</NavLink>
+            <NavLink href="/admin/reviews">Reviews</NavLink>
+        </nav>
+
+        @if (AuthState.Current is { } session)
+        {
+            <div class="rb-admin__account">
+                <span class="rb-admin__eyebrow">Signed in</span>
+                <strong>@session.User.FullName</strong>
+                <span class="rb-text-muted">@session.User.Email</span>
+            </div>
+        }
+
+        <div class="rb-admin__footer">
+            <NavLink class="rb-admin__store-link" href="/">View store</NavLink>
+            <NavLink class="rb-admin__store-link" href="/logout">Sign out</NavLink>
+        </div>
+    </aside>
+
+    <div class="rb-admin__content">
+        <header class="rb-admin__topbar">
+            <span>RABBENT / Admin</span>
+            <span>Store management</span>
+        </header>
+
+        <main class="rb-admin__main">
+            @Body
+        </main>
+    </div>
+</div>
+
+@code {
+    protected override void OnInitialized()
+    {
+        AuthState.Changed += OnAuthStateChanged;
+    }
+
+    private void OnAuthStateChanged()
+    {
+        _ = InvokeAsync(StateHasChanged);
+    }
+
+    public void Dispose()
+    {
+        AuthState.Changed -= OnAuthStateChanged;
+    }
+}

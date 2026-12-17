@@ -1,0 +1,119 @@
+@page "/login"
+@layout CustomerLayout
+@inject IAuthState AuthState
+
+<PageTitle>Sign in | RABBENT</PageTitle>
+
+<section class="rb-auth">
+    <div class="rb-auth__card">
+        <p class="rb-eyebrow">RABBENT account</p>
+        <h1>Sign in</h1>
+        <p class="rb-auth__intro">Access your account, saved details, and order history.</p>
+
+        @if (!string.IsNullOrWhiteSpace(Error))
+        {
+            <ErrorMessage Title="Sign-in failed" Message="@Error" />
+        }
+
+        @if (ShowSignedOut)
+        {
+            <div class="rb-alert rb-alert--success" role="status">
+                <p class="rb-alert__message">You have been signed out.</p>
+            </div>
+        }
+
+        @if (AuthState.Current is { IsExpired: false } session)
+        {
+            <div class="rb-alert rb-alert--info" role="status">
+                <p class="rb-alert__message">You are signed in as @session.User.Email.</p>
+            </div>
+
+            <div class="rb-form">
+                <a class="rb-btn rb-btn--primary" href="@DashboardUrl">Continue to your account</a>
+                <a class="rb-btn rb-btn--ghost" href="/logout">Sign out</a>
+            </div>
+        }
+        else
+        {
+            <form method="post" action="/auth/login" class="rb-form">
+                <AntiforgeryToken />
+
+                @if (!string.IsNullOrWhiteSpace(SafeReturnUrl))
+                {
+                    <input type="hidden" name="returnUrl" value="@SafeReturnUrl" />
+                }
+
+                <div class="rb-field">
+                    <label for="login-email">Email</label>
+                    <input id="login-email"
+                           name="email"
+                           type="email"
+                           value="@Email"
+                           autocomplete="email"
+                           maxlength="160"
+                           required />
+                </div>
+
+                <div class="rb-field">
+                    <label for="login-password">Password</label>
+                    <div class="rb-password-field">
+                        <input id="login-password"
+                               name="password"
+                               type="password"
+                               autocomplete="current-password"
+                               maxlength="100"
+                               required />
+                        <button type="button"
+                                class="rb-btn rb-btn--small rb-btn--ghost"
+                                data-rb-password-toggle="login-password"
+                                aria-pressed="false">
+                            Show password
+                        </button>
+                    </div>
+                </div>
+
+                <button type="submit" class="rb-btn rb-btn--primary">Sign in</button>
+            </form>
+
+            <p class="rb-auth__footer">
+                New to RABBENT? <a href="@RegisterUrl">Create an account</a>
+            </p>
+        }
+    </div>
+</section>
+
+@code {
+    [SupplyParameterFromQuery(Name = "error")]
+    public string? Error { get; set; }
+
+    [SupplyParameterFromQuery(Name = "email")]
+    public string? Email { get; set; }
+
+    [SupplyParameterFromQuery(Name = "returnUrl")]
+    public string? ReturnUrl { get; set; }
+
+    [SupplyParameterFromQuery(Name = "signedOut")]
+    public string? SignedOut { get; set; }
+
+    private bool ShowSignedOut => !string.IsNullOrWhiteSpace(SignedOut);
+
+    private string? SafeReturnUrl =>
+        !string.IsNullOrWhiteSpace(ReturnUrl)
+        && ReturnUrl.StartsWith('/')
+        && !ReturnUrl.StartsWith("//", StringComparison.Ordinal)
+        && !ReturnUrl.Contains('\\')
+        && !ReturnUrl.Any(char.IsControl)
+            ? ReturnUrl
+            : null;
+
+    private string DashboardUrl =>
+        AuthState.Current?.IsAdmin == true
+            ? "/admin"
+            : string.IsNullOrWhiteSpace(SafeReturnUrl) ? "/account" : SafeReturnUrl;
+
+    private string RegisterUrl =>
+        string.IsNullOrWhiteSpace(SafeReturnUrl)
+            ? "/register"
+            : $"/register?returnUrl={Uri.EscapeDataString(SafeReturnUrl)}";
+}
+

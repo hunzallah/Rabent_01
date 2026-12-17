@@ -1,0 +1,126 @@
+@{
+    Layout = "_AdminLayout";
+    ViewData["Title"] = "Dashboard";
+    ViewData["Subtitle"] = "A live overview of your store performance";
+    ViewData["AdminSection"] = "dashboard";
+}
+
+<div id="dashboardError"></div>
+
+<div class="stat-grid" id="statGrid">
+    <div class="stat-card"><div class="stat-card__label">Total revenue</div><div class="stat-card__value skeleton" style="height:36px;width:70%"></div></div>
+    <div class="stat-card"><div class="stat-card__label">Total orders</div><div class="stat-card__value skeleton" style="height:36px;width:50%"></div></div>
+    <div class="stat-card"><div class="stat-card__label">Customers</div><div class="stat-card__value skeleton" style="height:36px;width:40%"></div></div>
+    <div class="stat-card"><div class="stat-card__label">Low stock</div><div class="stat-card__value skeleton" style="height:36px;width:40%"></div></div>
+</div>
+
+<div class="row g-3 mb-3">
+    <div class="col-lg-8">
+        <div class="admin-card h-100">
+            <div class="admin-card__head">
+                <h2>Revenue · last 7 days</h2>
+                <span class="text-xs text-muted-soft" id="revenueRange"></span>
+            </div>
+            <div class="admin-card__body">
+                <div class="chart-bars" id="revenueChart"></div>
+            </div>
+        </div>
+    </div>
+    <div class="col-lg-4">
+        <div class="admin-card h-100">
+            <div class="admin-card__head"><h2>Orders by status</h2></div>
+            <div class="admin-card__body" id="statusBreakdown"></div>
+        </div>
+    </div>
+</div>
+
+<div class="row g-3">
+    <div class="col-lg-8">
+        <div class="admin-card">
+            <div class="admin-card__head">
+                <h2>Recent orders</h2>
+                <a class="link-arrow" href="/admin/orders">Manage orders</a>
+            </div>
+            <div class="admin-card__body p-0 admin-table-wrap">
+                <table class="table table-elegant">
+                    <thead>
+                        <tr><th>Order</th><th>Customer</th><th>Status</th><th class="text-end">Total</th></tr>
+                    </thead>
+                    <tbody id="recentOrders">
+                        <tr><td colspan="4" class="text-center py-4 text-muted-soft">Loading…</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+    <div class="col-lg-4">
+        <div class="admin-card h-100">
+            <div class="admin-card__head"><h2>Quick actions</h2></div>
+            <div class="admin-card__body d-flex flex-column gap-2">
+                <a class="btn btn-outline-ink text-start" href="/admin/products"><i class="bi bi-plus-lg me-2"></i>Add a product</a>
+                <a class="btn btn-outline-ink text-start" href="/admin/orders"><i class="bi bi-receipt me-2"></i>Process orders</a>
+                <a class="btn btn-outline-ink text-start" href="/admin/inventory"><i class="bi bi-box-seam me-2"></i>Review inventory</a>
+                <a class="btn btn-outline-ink text-start" href="/admin/coupons"><i class="bi bi-ticket-perforated me-2"></i>Create a coupon</a>
+                <a class="btn btn-outline-ink text-start" href="/admin/reviews"><i class="bi bi-star me-2"></i>Moderate reviews</a>
+                <a class="btn btn-ghost text-start mt-2" href="/" target="_blank"><i class="bi bi-box-arrow-up-right me-2"></i>View storefront</a>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        (function () {
+            function statCard(label, value, meta, icon) {
+                return '<div class="stat-card"><i class="bi ' + icon + ' stat-card__icon"></i>' +
+                    '<div class="stat-card__label">' + label + "</div>" +
+                    '<div class="stat-card__value">' + value + "</div>" +
+                    '<div class="stat-card__meta">' + meta + "</div></div>";
+            }
+
+            async function load() {
+                try {
+                    var d = await Rab.api("/api/admin/dashboard");
+
+                    document.getElementById("statGrid").innerHTML =
+                        statCard("Total revenue", Rab.money(d.totalRevenue), "Today " + Rab.money(d.todayRevenue) + " · this month " + Rab.money(d.monthRevenue), "bi-currency-dollar") +
+                        statCard("Total orders", d.totalOrders, d.pendingOrders + " pending · " + d.deliveredOrders + " delivered", "bi-receipt") +
+                        statCard("Customers", d.totalCustomers, d.totalProducts + " products · " + d.totalCategories + " categories", "bi-people") +
+                        statCard("Low stock variants", d.lowStockVariants, "Avg. order " + Rab.money(d.averageOrderValue), "bi-exclamation-triangle");
+
+                    var points = d.revenueLast7Days || [];
+                    document.getElementById("revenueRange").textContent = points.length
+                        ? Rab.formatDate(points[0].date) + " — " + Rab.formatDate(points[points.length - 1].date)
+                        : "";
+                    var max = Math.max.apply(null, points.map(function (p) { return p.revenue; }).concat([1]));
+                    document.getElementById("revenueChart").innerHTML = points.map(function (p) {
+                        var h = Math.max(3, Math.round((p.revenue / max) * 100));
+                        var label = new Date(p.date).toLocaleDateString("en-GB", { weekday: "short" });
+                        return '<div class="chart-bars__item" title="' + Rab.money(p.revenue) + " · " + p.orders + ' orders">' +
+                            '<div class="chart-bars__bar" style="height:' + h + '%"></div>' +
+                            '<span class="chart-bars__label">' + label + "</span></div>";
+                    }).join("");
+
+                    document.getElementById("statusBreakdown").innerHTML = (d.ordersByStatus || []).map(function (s) {
+                        return '<div class="d-flex justify-content-between align-items-center py-2" style="border-bottom:1px solid var(--line)">' +
+                            Rab.statusPill(s.status) + "<strong>" + s.count + "</strong></div>";
+                    }).join("");
+
+                    var recent = d.recentOrders || [];
+                    document.getElementById("recentOrders").innerHTML = recent.length
+                        ? recent.map(function (o) {
+                            return "<tr><td><strong>" + Rab.escapeHtml(o.orderNumber) + '</strong><div class="text-muted-soft text-xs">' + Rab.formatDate(o.createdAt) + "</div></td>" +
+                                "<td>" + Rab.escapeHtml(o.customerName) + "</td>" +
+                                "<td>" + Rab.statusPill(o.status) + "</td>" +
+                                '<td class="text-end">' + Rab.money(o.totalAmount) + "</td></tr>";
+                        }).join("")
+                        : '<tr><td colspan="4" class="text-center py-4 text-muted-soft">No orders yet.</td></tr>';
+                } catch (e) {
+                    document.getElementById("dashboardError").innerHTML = '<div class="alert-elegant error mb-3">' + Rab.escapeHtml(e.message) + "</div>";
+                }
+            }
+
+            load();
+        })();
+    </script>
+}

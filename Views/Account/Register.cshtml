@@ -1,0 +1,88 @@
+@{
+    ViewData["Title"] = "Create account";
+    ViewData["Page"] = "register";
+}
+
+<div class="auth-wrap">
+    <div class="auth-visual" style="background-image:url('https://images.unsplash.com/photo-1469334031218-e382a71b716b?w=1400&q=80')">
+        <div class="auth-visual__content">
+            <span class="eyebrow" style="color:rgba(255,255,255,.7)">Join RABBENT</span>
+            <h2>Your considered wardrobe starts here.</h2>
+            <p>Create an account for faster checkout, saved addresses and order tracking.</p>
+        </div>
+    </div>
+    <div class="auth-panel">
+        <div class="auth-card">
+            <span class="eyebrow">New here</span>
+            <h1>Create account</h1>
+            <p class="lead">A few details and you&rsquo;re ready to shop.</p>
+
+            <div id="registerError"></div>
+
+            <form id="registerForm" novalidate>
+                <div class="mb-3">
+                    <label class="form-label" for="regName">Full name</label>
+                    <input type="text" class="form-control" id="regName" placeholder="Your full name" required maxlength="120" autocomplete="name" />
+                </div>
+                <div class="mb-3">
+                    <label class="form-label" for="regEmail">Email address</label>
+                    <input type="email" class="form-control" id="regEmail" placeholder="you@@example.com" required maxlength="160" autocomplete="email" />
+                </div>
+                <div class="row g-3">
+                    <div class="col-sm-6">
+                        <label class="form-label" for="regPhone">Phone (optional)</label>
+                        <input type="text" class="form-control" id="regPhone" placeholder="03xx xxxxxxx" maxlength="30" autocomplete="tel" />
+                    </div>
+                    <div class="col-sm-6">
+                        <label class="form-label" for="regPassword">Password</label>
+                        <input type="password" class="form-control" id="regPassword" placeholder="At least 6 characters" required minlength="6" maxlength="100" autocomplete="new-password" />
+                    </div>
+                </div>
+                <button class="btn btn-ink w-100 mt-4" type="submit" id="registerSubmit">Create account</button>
+            </form>
+
+            <p class="text-xs text-muted-soft mt-4">Already have an account? <a href="/login" style="text-decoration:underline">Sign in</a></p>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        (function () {
+            var form = document.getElementById("registerForm");
+            var errorBox = document.getElementById("registerError");
+            var btn = document.getElementById("registerSubmit");
+
+            form.addEventListener("submit", async function (ev) {
+                ev.preventDefault();
+                errorBox.innerHTML = "";
+                var payload = {
+                    fullName: document.getElementById("regName").value.trim(),
+                    email: document.getElementById("regEmail").value.trim(),
+                    phone: document.getElementById("regPhone").value.trim() || null,
+                    password: document.getElementById("regPassword").value
+                };
+                if (!payload.fullName || !payload.email || !payload.password) {
+                    errorBox.innerHTML = '<div class="alert-elegant error mb-3">Please complete all required fields.</div>';
+                    return;
+                }
+                if (payload.password.length < 6) {
+                    errorBox.innerHTML = '<div class="alert-elegant error mb-3">Password must be at least 6 characters.</div>';
+                    return;
+                }
+                btn.disabled = true;
+                btn.textContent = "Creating account…";
+                try {
+                    var data = await Rab.api("/api/auth/register", { method: "POST", auth: false, body: payload });
+                    Rab.saveAuth(data);
+                    Rab.toast("Your account is ready. Welcome to RABBENT.", "success");
+                    setTimeout(function () { window.location.href = "/"; }, 600);
+                } catch (e) {
+                    errorBox.innerHTML = '<div class="alert-elegant error mb-3">' + Rab.escapeHtml(e.message) + "</div>";
+                    btn.disabled = false;
+                    btn.textContent = "Create account";
+                }
+            });
+        })();
+    </script>
+}

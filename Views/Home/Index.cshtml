@@ -1,0 +1,212 @@
+@{
+    ViewData["Title"] = "Considered Fashion";
+    ViewData["Page"] = "home";
+}
+
+<section class="hero">
+    <div class="hero__media" id="heroMedia" style="background-image:url('https://images.unsplash.com/photo-1445205170230-053b83016050?w=1600&q=80')"></div>
+    <div class="hero__overlay"></div>
+    <div class="container-xl">
+        <div class="hero__content">
+            <span class="eyebrow" id="heroEyebrow">The new season</span>
+            <h1 id="heroTitle">Quiet luxury for everyday life.</h1>
+            <p id="heroSubtitle">Elevated essentials in natural tones, considered cuts and fabrics made to last beyond the season.</p>
+            <div class="hero__actions">
+                <a class="btn btn-ink" id="heroPrimary" href="/shop">Shop the collection</a>
+                <a class="btn btn-outline-ink" href="/shop?sort=newest">New arrivals</a>
+            </div>
+        </div>
+    </div>
+    <div class="hero__dots" id="heroDots"></div>
+</section>
+
+<section class="value-strip">
+    <div class="container-xl">
+        <div class="row g-0">
+            <div class="col-md-3">
+                <i class="bi bi-truck"></i>
+                <div><strong>Free delivery</strong><span>On orders over Rs 5,000</span></div>
+            </div>
+            <div class="col-md-3">
+                <i class="bi bi-arrow-repeat"></i>
+                <div><strong>14-day returns</strong><span>Easy, no-hassle exchanges</span></div>
+            </div>
+            <div class="col-md-3">
+                <i class="bi bi-shield-check"></i>
+                <div><strong>Secure checkout</strong><span>Cash on delivery available</span></div>
+            </div>
+            <div class="col-md-3">
+                <i class="bi bi-gem"></i>
+                <div><strong>Considered quality</strong><span>Thoughtfully made essentials</span></div>
+            </div>
+        </div>
+    </div>
+</section>
+
+<section class="section">
+    <div class="container-xl">
+        <div class="section-head">
+            <div>
+                <span class="eyebrow">Shop by collection</span>
+                <h2>Categories</h2>
+            </div>
+            <a class="link-arrow" href="/shop">View all</a>
+        </div>
+        <div class="category-grid" id="categoryGrid">
+            <div class="skeleton" style="aspect-ratio:3/4"></div>
+            <div class="skeleton" style="aspect-ratio:3/4"></div>
+            <div class="skeleton" style="aspect-ratio:3/4"></div>
+            <div class="skeleton" style="aspect-ratio:3/4"></div>
+        </div>
+    </div>
+</section>
+
+<section class="section" style="padding-top:0">
+    <div class="container-xl">
+        <div class="section-head">
+            <div>
+                <span class="eyebrow">Curated for you</span>
+                <h2>Featured pieces</h2>
+                <p>Our most-loved silhouettes, chosen for their versatility and quiet confidence.</p>
+            </div>
+            <a class="link-arrow" href="/shop">Shop all</a>
+        </div>
+        <div class="product-grid" id="featuredGrid">
+        </div>
+    </div>
+</section>
+
+<section class="section-sm">
+    <div class="container-xl">
+        <div class="row g-0 align-items-center" style="background:var(--surface);border:1px solid var(--line)">
+            <div class="col-lg-6">
+                <img src="https://images.unsplash.com/photo-1483985988355-763728e1935b?w=1200&q=80" alt="RABBENT editorial" style="width:100%;height:100%;min-height:420px;object-fit:cover" />
+            </div>
+            <div class="col-lg-6 p-4 p-lg-5">
+                <span class="eyebrow">The RABBENT philosophy</span>
+                <h2 style="font-size:clamp(2rem,3.6vw,3rem)">Fewer, better pieces.</h2>
+                <p class="text-muted-soft">We believe a wardrobe should be built slowly. Each RABBENT piece is designed with intention &mdash; refined proportions, soft natural fabrics and a palette that works together effortlessly.</p>
+                <p class="text-muted-soft">Discover timeless staples made to be worn, re-worn and loved for years.</p>
+                <a class="btn btn-outline-ink mt-2" href="/shop">Explore the edit</a>
+            </div>
+        </div>
+    </div>
+</section>
+
+<section class="section">
+    <div class="container-xl">
+        <div class="section-head">
+            <div>
+                <span class="eyebrow">Just landed</span>
+                <h2>New arrivals</h2>
+            </div>
+            <a class="link-arrow" href="/shop?sort=newest">See everything</a>
+        </div>
+        <div class="product-grid" id="newGrid"></div>
+    </div>
+</section>
+
+@section Scripts {
+    <script>
+        (function () {
+            var heroIndex = 0;
+            var banners = [];
+
+            function applyHero() {
+                if (!banners.length) return;
+                var b = banners[heroIndex];
+                var media = document.getElementById("heroMedia");
+                var title = document.getElementById("heroTitle");
+                var link = document.getElementById("heroPrimary");
+                if (media && b.imageUrl) media.style.backgroundImage = "url('" + b.imageUrl + "')";
+                if (title) title.textContent = b.title;
+                if (link) {
+                    var url = b.linkUrl || "/shop";
+                    if (url.indexOf("/products") === 0) url = "/shop" + url.substring("/products".length);
+                    link.href = url;
+                }
+                document.querySelectorAll("#heroDots button").forEach(function (dot, i) {
+                    dot.classList.toggle("active", i === heroIndex);
+                });
+            }
+
+            function renderDots() {
+                var dots = document.getElementById("heroDots");
+                if (!dots) return;
+                dots.innerHTML = banners.map(function (_, i) {
+                    return '<button type="button" data-i="' + i + '" aria-label="Slide ' + (i + 1) + '" class="' + (i === 0 ? "active" : "") + '"></button>';
+                }).join("");
+                dots.querySelectorAll("button").forEach(function (btn) {
+                    btn.addEventListener("click", function () {
+                        heroIndex = parseInt(btn.getAttribute("data-i"), 10) || 0;
+                        applyHero();
+                    });
+                });
+            }
+
+            async function loadBanners() {
+                try {
+                    banners = await Rab.api("/api/banners");
+                    banners = Array.isArray(banners) ? banners.slice(0, 4) : [];
+                    if (!banners.length) return;
+                    renderDots();
+                    applyHero();
+                    if (banners.length > 1) {
+                        setInterval(function () {
+                            heroIndex = (heroIndex + 1) % banners.length;
+                            applyHero();
+                        }, 6500);
+                    }
+                } catch (e) { /* keep default hero */ }
+            }
+
+            async function loadCategories() {
+                var grid = document.getElementById("categoryGrid");
+                try {
+                    var categories = await Rab.api("/api/categories");
+                    categories = (categories || []).slice(0, 4);
+                    if (!categories.length) {
+                        grid.innerHTML = '<div class="empty-state" style="grid-column:1/-1"><h3>Collections coming soon</h3><p>Our first collection is being prepared.</p></div>';
+                        return;
+                    }
+                    grid.innerHTML = categories.map(function (c) {
+                        var img = c.imageUrl || Rab.placeholderImage();
+                        return '<a class="category-tile" href="/shop?category=' + c.id + '">' +
+                            '<img src="' + Rab.escapeHtml(img) + '" alt="' + Rab.escapeHtml(c.name) + '" loading="lazy" onerror="this.src=\'' + Rab.placeholderImage() + '\'">' +
+                            '<span class="category-tile__label">' + Rab.escapeHtml(c.name) +
+                            '<small>' + (c.productCount || 0) + ' pieces</small></span>' +
+                            '</a>';
+                    }).join("");
+                } catch (e) {
+                    grid.innerHTML = '<div class="alert-elegant error" style="grid-column:1/-1">' + Rab.escapeHtml(e.message) + '</div>';
+                }
+            }
+
+            async function loadProducts() {
+                var featured = document.getElementById("featuredGrid");
+                var newGrid = document.getElementById("newGrid");
+                featured.innerHTML = Rab.skeletonCards(4);
+                newGrid.innerHTML = Rab.skeletonCards(4);
+                try {
+                    var data = await Rab.api("/api/products?pageSize=12&sortBy=newest");
+                    var items = (data && data.items) || [];
+                    if (!items.length) {
+                        featured.innerHTML = '<div class="empty-state" style="grid-column:1/-1"><h3>No products yet</h3><p>Products will appear here once they are added in the studio.</p></div>';
+                        newGrid.innerHTML = "";
+                        return;
+                    }
+                    featured.innerHTML = items.slice(0, 4).map(Rab.productCard).join("");
+                    newGrid.innerHTML = items.slice(4, 12).map(Rab.productCard).join("");
+                    if (!newGrid.innerHTML) newGrid.innerHTML = items.slice(0, 4).map(Rab.productCard).join("");
+                } catch (e) {
+                    featured.innerHTML = '<div class="alert-elegant error" style="grid-column:1/-1">' + Rab.escapeHtml(e.message) + '</div>';
+                    newGrid.innerHTML = "";
+                }
+            }
+
+            loadBanners();
+            loadCategories();
+            loadProducts();
+        })();
+    </script>
+}

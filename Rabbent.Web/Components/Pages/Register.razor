@@ -1,0 +1,129 @@
+@page "/register"
+@layout CustomerLayout
+@inject IAuthState AuthState
+
+<PageTitle>Create account | RABBENT</PageTitle>
+
+<section class="rb-auth">
+    <div class="rb-auth__card">
+        <p class="rb-eyebrow">RABBENT account</p>
+        <h1>Create account</h1>
+        <p class="rb-auth__intro">Join RABBENT to keep your details and orders in one place.</p>
+
+        @if (!string.IsNullOrWhiteSpace(Error))
+        {
+            <ErrorMessage Title="Registration failed" Message="@Error" />
+        }
+
+        @if (AuthState.Current is { IsExpired: false } session)
+        {
+            <div class="rb-alert rb-alert--info" role="status">
+                <p class="rb-alert__message">You are already signed in as @session.User.Email.</p>
+            </div>
+
+            <div class="rb-form">
+                <a class="rb-btn rb-btn--primary" href="/account">Go to your account</a>
+            </div>
+        }
+        else
+        {
+            <form method="post" action="/auth/register" class="rb-form">
+                <AntiforgeryToken />
+
+                @if (!string.IsNullOrWhiteSpace(SafeReturnUrl))
+                {
+                    <input type="hidden" name="returnUrl" value="@SafeReturnUrl" />
+                }
+
+                <div class="rb-field">
+                    <label for="register-full-name">Full name</label>
+                    <input id="register-full-name"
+                           name="fullName"
+                           type="text"
+                           value="@FullName"
+                           autocomplete="name"
+                           maxlength="120"
+                           required />
+                </div>
+
+                <div class="rb-field">
+                    <label for="register-email">Email</label>
+                    <input id="register-email"
+                           name="email"
+                           type="email"
+                           value="@Email"
+                           autocomplete="email"
+                           maxlength="160"
+                           required />
+                </div>
+
+                <div class="rb-field">
+                    <label for="register-phone">Phone <span class="rb-text-muted">(optional)</span></label>
+                    <input id="register-phone"
+                           name="phone"
+                           type="tel"
+                           value="@Phone"
+                           autocomplete="tel"
+                           maxlength="30" />
+                </div>
+
+                <div class="rb-field">
+                    <label for="register-password">Password</label>
+                    <div class="rb-password-field">
+                        <input id="register-password"
+                               name="password"
+                               type="password"
+                               autocomplete="new-password"
+                               minlength="6"
+                               maxlength="100"
+                               required />
+                        <button type="button"
+                                class="rb-btn rb-btn--small rb-btn--ghost"
+                                data-rb-password-toggle="register-password"
+                                aria-pressed="false">
+                            Show password
+                        </button>
+                    </div>
+                    <span class="rb-text-muted">Use at least 6 characters.</span>
+                </div>
+
+                <button type="submit" class="rb-btn rb-btn--primary">Create account</button>
+            </form>
+
+            <p class="rb-auth__footer">
+                Already have an account? <a href="@LoginUrl">Sign in</a>
+            </p>
+        }
+    </div>
+</section>
+
+@code {
+    [SupplyParameterFromQuery(Name = "error")]
+    public string? Error { get; set; }
+
+    [SupplyParameterFromQuery(Name = "fullName")]
+    public string? FullName { get; set; }
+
+    [SupplyParameterFromQuery(Name = "email")]
+    public string? Email { get; set; }
+
+    [SupplyParameterFromQuery(Name = "phone")]
+    public string? Phone { get; set; }
+
+    [SupplyParameterFromQuery(Name = "returnUrl")]
+    public string? ReturnUrl { get; set; }
+
+    private string? SafeReturnUrl =>
+        !string.IsNullOrWhiteSpace(ReturnUrl)
+        && ReturnUrl.StartsWith('/')
+        && !ReturnUrl.StartsWith("//", StringComparison.Ordinal)
+        && !ReturnUrl.Contains('\\')
+        && !ReturnUrl.Any(char.IsControl)
+            ? ReturnUrl
+            : null;
+
+    private string LoginUrl =>
+        string.IsNullOrWhiteSpace(SafeReturnUrl)
+            ? "/login"
+            : $"/login?returnUrl={Uri.EscapeDataString(SafeReturnUrl)}";
+}

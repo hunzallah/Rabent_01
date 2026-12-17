@@ -1,0 +1,203 @@
+@{
+    ViewData["Title"] = "Shopping Bag";
+    ViewData["Page"] = "cart";
+}
+
+<section class="page-hero">
+    <div class="container-xl">
+        <div class="breadcrumb-line"><a href="/">Home</a> &nbsp;/&nbsp; Shopping bag</div>
+        <h1>Your bag</h1>
+        <p>Review your selected pieces before checkout.</p>
+    </div>
+</section>
+
+<section class="section-sm">
+    <div class="container-xl">
+        <div id="cartError"></div>
+        <div class="row g-4" id="cartLayout">
+            <div class="col-lg-8">
+                <div class="d-flex justify-content-between align-items-center mb-2">
+                    <span class="text-xs text-muted-soft" id="cartItemCount"></span>
+                    <button class="btn btn-sm btn-ghost" id="clearCartBtn">Clear bag</button>
+                </div>
+                <div id="cartLines">
+                    <div class="skeleton" style="height:120px;margin-bottom:1rem"></div>
+                    <div class="skeleton" style="height:120px"></div>
+                </div>
+                <a class="link-arrow d-inline-block mt-4" href="/shop">Continue shopping</a>
+            </div>
+            <div class="col-lg-4">
+                <div class="summary-card">
+                    <h3>Order summary</h3>
+                    <div class="mb-3">
+                        <label class="form-label" for="deliveryLocation">Delivery city</label>
+                        <select class="form-select" id="deliveryLocation">
+                            <option value="">Select delivery city</option>
+                        </select>
+                        <p class="text-xs text-muted-soft mt-1 mb-0" id="deliveryHint">Delivery fee is calculated by city.</p>
+                    </div>
+                    <div class="summary-row"><span>Subtotal</span><span id="cartSubtotal">Rs 0</span></div>
+                    <div class="summary-row"><span>Delivery</span><span id="cartDelivery">Rs 0</span></div>
+                    <div class="summary-row total"><span>Total</span><span id="cartTotal">Rs 0</span></div>
+                    <a class="btn btn-ink w-100 mt-3" id="checkoutBtn" href="/checkout">Proceed to checkout</a>
+                    <p class="text-xs text-muted-soft mt-3 mb-0"><i class="bi bi-shield-check me-1"></i>Secure checkout &middot; Cash on delivery</p>
+                </div>
+            </div>
+        </div>
+
+        <div id="cartEmpty" hidden>
+            <div class="empty-state">
+                <i class="bi bi-bag"></i>
+                <h3>Your bag is empty</h3>
+                <p>Discover considered essentials made for everyday wear.</p>
+                <a class="btn btn-ink" href="/shop">Start shopping</a>
+            </div>
+        </div>
+    </div>
+</section>
+
+@section Scripts {
+    <script>
+        (function () {
+            var locationId = localStorage.getItem("rabbent_location") || "";
+            var cart = null;
+
+            function render(lines, data) {
+                cart = data;
+                var count = data.totalItems || 0;
+                document.getElementById("cartItemCount").textContent = count + " item" + (count === 1 ? "" : "s");
+                document.getElementById("cartSubtotal").textContent = Rab.money(data.subtotal);
+                document.getElementById("cartDelivery").textContent = data.deliveryFee ? Rab.money(data.deliveryFee) : "Free";
+                document.getElementById("cartTotal").textContent = Rab.money(data.total);
+                Rab.updateCartCount();
+
+                if (!data.items || !data.items.length) {
+                    document.getElementById("cartLayout").hidden = true;
+                    document.getElementById("cartEmpty").hidden = false;
+                    return;
+                }
+                document.getElementById("cartLayout").hidden = false;
+                document.getElementById("cartEmpty").hidden = true;
+
+                lines.innerHTML = data.items.map(function (item) {
+                    return '<div class="cart-line">' +
+                        '<img class="cart-line__img" src="' + Rab.escapeHtml(item.imageUrl || Rab.placeholderImage()) + '" alt="' + Rab.escapeHtml(item.productName) + '" onerror="this.src=\'' + Rab.placeholderImage() + '\'">' +
+                        '<div>' +
+                            '<a class="cart-line__title" href="/product/' + item.productId + '">' + Rab.escapeHtml(item.productName) + "</a>" +
+                            '<div class="cart-line__meta">' + Rab.escapeHtml(item.color) + " &middot; " + Rab.escapeHtml(item.size) + " &middot; " + Rab.escapeHtml(item.sku) + "</div>" +
+                            '<div class="cart-line__meta">' + Rab.money(item.unitPrice) + " each</div>" +
+                            '<div class="d-flex align-items-center gap-3 mt-2">' +
+                                '<div class="qty-stepper" style="transform:scale(.9);transform-origin:left">' +
+                                    '<button type="button" data-dec="' + item.id + '" aria-label="Decrease"><i class="bi bi-dash"></i></button>' +
+                                    '<input type="number" value="' + item.quantity + '" data-qty="' + item.id + '" min="1" max="' + item.stockAvailable + '" />' +
+                                    '<button type="button" data-inc="' + item.id + '" aria-label="Increase"><i class="bi bi-plus"></i></button>' +
+                                "</div>" +
+                                '<button class="btn btn-sm btn-ghost" data-remove="' + item.id + '">Remove</button>' +
+                                '<span class="text-xs text-muted-soft">' + item.stockAvailable + " in stock</span>" +
+                            "</div>" +
+                        "</div>" +
+                        '<div class="cart-line__price">' + Rab.money(item.lineTotal) + "</div>" +
+                    "</div>";
+                }).join("");
+
+                wire(items);
+            }
+
+            function wire(items) {
+                function find(id) { return items.find(function (i) { return i.id === id; }); }
+
+                document.querySelectorAll("[data-remove]").forEach(function (btn) {
+                    btn.addEventListener("click", function () {
+                        mutate("/api/cart/items/" + btn.getAttribute("data-remove"), "DELETE");
+                    });
+                });
+                document.querySelectorAll("[data-inc]").forEach(function (btn) {
+                    btn.addEventListener("click", function () {
+                        var item = find(Number(btn.getAttribute("data-inc")));
+                        if (item) updateQty(item, item.quantity + 1);
+                    });
+                });
+                document.querySelectorAll("[data-dec]").forEach(function (btn) {
+                    btn.addEventListener("click", function () {
+                        var item = find(Number(btn.getAttribute("data-dec")));
+                        if (item) updateQty(item, item.quantity - 1);
+                    });
+                });
+                document.querySelectorAll("[data-qty]").forEach(function (input) {
+                    input.addEventListener("change", function () {
+                        var item = find(Number(input.getAttribute("data-qty")));
+                        if (item) updateQty(item, Number(input.value));
+                    });
+                });
+            }
+
+            async function updateQty(item, quantity) {
+                quantity = Math.max(1, Math.min(quantity, item.stockAvailable));
+                if (quantity === item.quantity) return;
+                await mutate("/api/cart/items/" + item.id, "PUT", { quantity: quantity });
+            }
+
+            async function mutate(path, method, body) {
+                Rab.setLoading(true);
+                try {
+                    var data = await Rab.api(path, { method: method, body: body });
+                    render(document.getElementById("cartLines"), data);
+                } catch (e) {
+                    Rab.toast(e.message, "error");
+                    await load();
+                } finally {
+                    Rab.setLoading(false);
+                }
+            }
+
+            async function load() {
+                var lines = document.getElementById("cartLines");
+                try {
+                    var data = await Rab.api("/api/cart" + (locationId ? "?deliveryLocationId=" + locationId : ""));
+                    render(lines, data);
+                } catch (e) {
+                    document.getElementById("cartLayout").hidden = true;
+                    document.getElementById("cartError").innerHTML =
+                        '<div class="alert-elegant error">' + Rab.escapeHtml(e.message) + "</div>";
+                }
+            }
+
+            async function loadLocations() {
+                var select = document.getElementById("deliveryLocation");
+                try {
+                    var locations = await Rab.api("/api/delivery-locations");
+                    select.innerHTML = '<option value="">Select delivery city</option>' + locations.map(function (l) {
+                        return '<option value="' + l.id + '">' + Rab.escapeHtml(l.name) + " &middot; " + Rab.money(l.deliveryFee) + "</option>";
+                    }).join("");
+                    if (locationId && locations.some(function (l) { return String(l.id) === String(locationId); })) {
+                        select.value = locationId;
+                    } else {
+                        locationId = "";
+                        localStorage.removeItem("rabbent_location");
+                    }
+                } catch (e) { /* silent */ }
+            }
+
+            document.getElementById("deliveryLocation").addEventListener("change", function (e) {
+                locationId = e.target.value;
+                if (locationId) localStorage.setItem("rabbent_location", locationId);
+                else localStorage.removeItem("rabbent_location");
+                load();
+            });
+
+            document.getElementById("clearCartBtn").addEventListener("click", function () {
+                if (!confirm("Remove all items from your bag?")) return;
+                mutate("/api/cart", "DELETE");
+            });
+
+            document.getElementById("checkoutBtn").addEventListener("click", function (e) {
+                if (!cart || !cart.items || !cart.items.length) {
+                    e.preventDefault();
+                    Rab.toast("Your bag is empty.", "error");
+                }
+            });
+
+            loadLocations().then(load);
+        })();
+    </script>
+}

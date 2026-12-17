@@ -1,0 +1,584 @@
+@{
+    ViewData["Title"] = "Checkout";
+    ViewData["Page"] = "checkout";
+}
+
+<section class="page-hero">
+    <div class="container-xl">
+        <div class="breadcrumb-line"><a href="/cart">Bag</a> &nbsp;/&nbsp; Checkout</div>
+        <h1>Checkout</h1>
+        <p>Complete your delivery details and choose cash on delivery, JazzCash, or Easypaisa manual transfer.</p>
+    </div>
+</section>
+
+<section class="section-sm">
+    <div class="container-xl">
+        <div id="checkoutError"></div>
+        <div class="row g-4">
+            <div class="col-lg-7">
+                <div class="checkout-section">
+                    <h3><span class="step-num">1</span> Delivery details</h3>
+                    <div id="savedAddresses"></div>
+
+                    <div id="newAddressFields" hidden>
+                        <div class="row g-3">
+                            <div class="col-sm-6">
+                                <label class="form-label" for="newLabel">Address label</label>
+                                <input class="form-control" id="newLabel" value="Home" maxlength="60" />
+                            </div>
+                            <div class="col-sm-6">
+                                <label class="form-label" for="newFullName">Full name *</label>
+                                <input class="form-control" id="newFullName" maxlength="120" required />
+                            </div>
+                            <div class="col-sm-6">
+                                <label class="form-label" for="newPhone">Phone *</label>
+                                <input class="form-control" id="newPhone" maxlength="30" placeholder="03xx xxxxxxx" required />
+                            </div>
+                            <div class="col-sm-6">
+                                <label class="form-label" for="newCountry">Country *</label>
+                                <input class="form-control" id="newCountry" value="Pakistan" maxlength="100" required />
+                            </div>
+                            <div class="col-12">
+                                <label class="form-label" for="newAddressLine1">Address line 1 *</label>
+                                <input class="form-control" id="newAddressLine1" maxlength="250" placeholder="House, street, area" required />
+                            </div>
+                            <div class="col-12">
+                                <label class="form-label" for="newAddressLine2">Address line 2</label>
+                                <input class="form-control" id="newAddressLine2" maxlength="250" placeholder="Apartment, landmark (optional)" />
+                            </div>
+                            <div class="col-sm-4">
+                                <label class="form-label" for="newCity">City *</label>
+                                <input class="form-control" id="newCity" maxlength="100" required />
+                            </div>
+                            <div class="col-sm-4">
+                                <label class="form-label" for="newState">Province / State</label>
+                                <input class="form-control" id="newState" maxlength="100" />
+                            </div>
+                            <div class="col-sm-4">
+                                <label class="form-label" for="newPostalCode">Postal code</label>
+                                <input class="form-control" id="newPostalCode" maxlength="30" />
+                            </div>
+                        </div>
+
+                        <div class="mt-3">
+                            <div class="d-flex align-items-center justify-content-between mb-2">
+                                <label class="form-label mb-0">Pin your location on the map</label>
+                                <button type="button" class="btn btn-sm btn-ghost" id="locateBtn"><i class="bi bi-crosshair me-1"></i>Use my location</button>
+                            </div>
+                            <div class="map-shell">
+                                <div id="checkoutMap"></div>
+                                <div class="map-placeholder" id="mapPlaceholder">
+                                    <i class="bi bi-geo-alt" style="font-size:1.6rem"></i>
+                                    <span class="mt-2">Map preview &mdash; add a Google Maps API key in appsettings to enable location selection.</span>
+                                </div>
+                            </div>
+                            <input type="hidden" id="newLatitude" />
+                            <input type="hidden" id="newLongitude" />
+                            <p class="text-xs text-muted-soft mt-2 mb-0" id="mapCoords">No location selected.</p>
+                        </div>
+
+                        <div class="form-check mt-3">
+                            <input class="form-check-input" type="checkbox" id="saveAddress" checked />
+                            <label class="form-check-label text-xs" for="saveAddress">Save this address to my account</label>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="checkout-section">
+                    <h3><span class="step-num">2</span> Delivery method</h3>
+                    <label class="form-label" for="deliveryLocation">Delivery city</label>
+                    <select class="form-select" id="deliveryLocation">
+                        <option value="">Select delivery city</option>
+                    </select>
+                    <p class="text-xs text-muted-soft mt-2 mb-0" id="deliveryEstimate">Choose a city to see the delivery fee and estimated time.</p>
+                </div>
+
+                <div class="checkout-section">
+                    <h3><span class="step-num">3</span> Payment &amp; notes</h3>
+                    <div id="paymentMethods" class="mb-3"></div>
+                    <div id="manualPaymentFields" hidden>
+                        <div class="alert-elegant info mb-3" id="paymentInstructions"></div>
+                        <div class="row g-3">
+                            <div class="col-sm-6">
+                                <label class="form-label" for="paymentReference">Transaction reference *</label>
+                                <input class="form-control" id="paymentReference" maxlength="80" placeholder="Transfer ID / reference" />
+                            </div>
+                            <div class="col-sm-6">
+                                <label class="form-label" for="paymentTransferredAt">Transfer date and time *</label>
+                                <input class="form-control" type="datetime-local" id="paymentTransferredAt" />
+                            </div>
+                        </div>
+                        <div class="mt-3">
+                            <label class="form-label" for="paymentReceipt">Receipt screenshot or PDF *</label>
+                            <input class="form-control" type="file" id="paymentReceipt" accept="image/jpeg,image/png,image/webp,application/pdf" />
+                            <p class="form-text text-muted-soft">JPG, PNG, WEBP or PDF, up to 5 MB.</p>
+                        </div>
+                        <p class="text-xs text-muted-soft mt-2 mb-0" id="paymentAmountLine"></p>
+                    </div>
+                    <label class="form-label" for="orderNotes">Order notes (optional)</label>
+                    <textarea class="form-control" id="orderNotes" rows="3" maxlength="600" placeholder="Delivery instructions or a gift note"></textarea>
+                </div>
+            </div>
+
+            <div class="col-lg-5">
+                <div class="summary-card">
+                    <h3>Your order</h3>
+                    <div id="checkoutLines" class="mb-3"></div>
+
+                    <div class="coupon-row mb-2">
+                        <input class="form-control" id="couponCode" placeholder="Coupon code" maxlength="40" />
+                        <button class="btn btn-outline-ink" type="button" id="applyCoupon">Apply</button>
+                    </div>
+                    <p class="text-xs mb-2" id="couponMessage"></p>
+
+                    <div class="summary-row"><span>Subtotal</span><span id="coSubtotal">Rs 0</span></div>
+                    <div class="summary-row"><span>Delivery</span><span id="coDelivery">Rs 0</span></div>
+                    <div class="summary-row" id="discountRow" hidden><span>Discount</span><span class="text-success-soft" id="coDiscount">- Rs 0</span></div>
+                    <div class="summary-row total"><span>Total</span><span id="coTotal">Rs 0</span></div>
+
+                    <button class="btn btn-ink w-100 mt-3" id="placeOrderBtn">Place order</button>
+                    <p class="text-xs text-muted-soft mt-3 mb-0"><i class="bi bi-shield-check me-1"></i>By placing this order you agree to our terms.</p>
+                </div>
+            </div>
+        </div>
+    </div>
+</section>
+
+@section Scripts {
+    <script>
+        var GOOGLE_MAPS_KEY = "@ViewBag.GoogleMapsKey";
+        (function () {
+            var cart = null;
+            var addresses = [];
+            var locations = [];
+            var selectedAddressId = null;
+            var selectedLocationId = localStorage.getItem("rabbent_location") || "";
+            var map = null;
+            var marker = null;
+            var geocoder = null;
+            var paymentMethods = [];
+            var selectedPaymentMethod = "COD";
+
+            function useNewAddress() {
+                return selectedAddressId === null || selectedAddressId === "new";
+            }
+
+            function renderAddresses() {
+                var wrap = document.getElementById("savedAddresses");
+                if (!addresses.length) {
+                    selectedAddressId = "new";
+                    wrap.innerHTML = "";
+                    document.getElementById("newAddressFields").hidden = false;
+                    return;
+                }
+                if (!selectedAddressId) {
+                    var def = addresses.find(function (a) { return a.isDefault; }) || addresses[0];
+                    selectedAddressId = def.id;
+                }
+                var html = addresses.map(function (a) {
+                    return '<label class="address-option ' + (String(selectedAddressId) === String(a.id) ? "active" : "") + '">' +
+                        '<input type="radio" name="addressChoice" value="' + a.id + '" ' + (String(selectedAddressId) === String(a.id) ? "checked" : "") + ">" +
+                        "<div><strong>" + Rab.escapeHtml(a.label) + " &middot; " + Rab.escapeHtml(a.fullName) + "</strong>" +
+                        "<span>" + Rab.escapeHtml(a.addressLine1) + (a.addressLine2 ? ", " + Rab.escapeHtml(a.addressLine2) : "") + "</span>" +
+                        "<span>" + Rab.escapeHtml(a.city) + (a.state ? ", " + Rab.escapeHtml(a.state) : "") + " &middot; " + Rab.escapeHtml(a.phone) + "</span></div>" +
+                        "</label>";
+                }).join("");
+                html += '<label class="address-option ' + (selectedAddressId === "new" ? "active" : "") + '">' +
+                    '<input type="radio" name="addressChoice" value="new" ' + (selectedAddressId === "new" ? "checked" : "") + ">" +
+                    "<div><strong>Use a new address</strong><span>Enter a different delivery address</span></div></label>";
+
+                wrap.innerHTML = '<div class="mb-2"><span class="form-label">Saved addresses</span></div>' + html;
+                wrap.querySelectorAll("input[name=addressChoice]").forEach(function (input) {
+                    input.addEventListener("change", function () {
+                        selectedAddressId = input.value === "new" ? "new" : Number(input.value);
+                        wrap.querySelectorAll(".address-option").forEach(function (el) { el.classList.remove("active"); });
+                        input.closest(".address-option").classList.add("active");
+                        document.getElementById("newAddressFields").hidden = !useNewAddress();
+                        updateDeliveryEstimate();
+                    });
+                });
+
+                document.getElementById("newAddressFields").hidden = !useNewAddress();
+            }
+
+            function selectedAddress() {
+                if (useNewAddress()) return null;
+                return addresses.find(function (a) { return String(a.id) === String(selectedAddressId); }) || null;
+            }
+
+            function isManualPayment(method) {
+                return method === "JazzCash" || method === "Easypaisa";
+            }
+
+            function selectedManualMethod() {
+                return isManualPayment(selectedPaymentMethod) ? selectedPaymentMethod : null;
+            }
+
+            function renderPaymentMethods() {
+                var wrap = document.getElementById("paymentMethods");
+                var html = '<label class="address-option ' + (selectedPaymentMethod === "COD" ? "active" : "") + '">' +
+                    '<input type="radio" name="payment" value="COD" ' + (selectedPaymentMethod === "COD" ? "checked" : "") + ">" +
+                    "<div><strong>Cash on delivery</strong><span>Pay in cash when your order arrives. No transfer receipt needed.</span></div></label>";
+                paymentMethods.forEach(function (method) {
+                    var name = method.paymentMethod || "";
+                    var enabled = !!method.isEnabled;
+                    var selected = selectedPaymentMethod === name;
+                    html += '<label class="address-option ' + (selected ? "active" : "") + '">' +
+                        '<input type="radio" name="payment" value="' + Rab.escapeHtml(name) + '" ' + (selected ? "checked" : "") + (enabled ? "" : " disabled") + ">" +
+                        "<div><strong>" + Rab.escapeHtml(name) + "</strong><span>" +
+                        (enabled ? "Manual transfer — enter the transaction reference and upload your receipt." : "Not configured for this store yet.") +
+                        "</span></div></label>";
+                });
+                wrap.innerHTML = html;
+                wrap.querySelectorAll("input[name=payment]").forEach(function (input) {
+                    input.addEventListener("change", function () {
+                        selectedPaymentMethod = input.value;
+                        wrap.querySelectorAll(".address-option").forEach(function (el) { el.classList.remove("active"); });
+                        input.closest(".address-option").classList.add("active");
+                        updateManualPaymentFields();
+                    });
+                });
+            }
+
+            function updateManualPaymentFields() {
+                var method = selectedManualMethod();
+                var wrap = document.getElementById("manualPaymentFields");
+                wrap.hidden = !method;
+                if (!method) return;
+                var info = paymentMethods.find(function (m) { return m.paymentMethod === method; }) || {};
+                var lines = [];
+                if (info.instructions) lines.push(Rab.escapeHtml(info.instructions));
+                if (info.accountHolderName) lines.push("Account holder: " + Rab.escapeHtml(info.accountHolderName));
+                if (info.accountNumber) lines.push("Account number: " + Rab.escapeHtml(info.accountNumber));
+                document.getElementById("paymentInstructions").innerHTML = lines.join("<br>") || "Transfer the exact total shown below, then submit your reference and receipt.";
+                var total = Math.max(0, (cart ? cart.subtotal : 0) + (cart ? cart.deliveryFee : 0) - Number(window.__couponDiscount || 0));
+                document.getElementById("paymentAmountLine").textContent = "Transfer amount: " + Rab.money(total);
+                if (!document.getElementById("paymentTransferredAt").value) {
+                    var now = new Date(Date.now() - new Date().getTimezoneOffset() * 60000);
+                    document.getElementById("paymentTransferredAt").value = now.toISOString().slice(0, 16);
+                }
+            }
+
+            async function loadPaymentMethods() {
+                try {
+                    var result = await Rab.api("/api/payments/manual-methods");
+                    paymentMethods = result && result.methods ? result.methods : [];
+                } catch (e) {
+                    paymentMethods = [];
+                }
+                if (!paymentMethods.some(function (m) { return m.paymentMethod === selectedPaymentMethod && m.isEnabled; })) {
+                    selectedPaymentMethod = "COD";
+                }
+                renderPaymentMethods();
+                updateManualPaymentFields();
+            }
+
+            function updateDeliveryEstimate() {
+                var hint = document.getElementById("deliveryEstimate");
+                var loc = locations.find(function (l) { return String(l.id) === String(selectedLocationId); });
+                if (loc) {
+                    hint.textContent = "Delivery to " + loc.name + " — " + Rab.money(loc.deliveryFee) + " · estimated " + loc.estimatedDeliveryDays + " day(s).";
+                } else {
+                    var address = selectedAddress();
+                    if (address) {
+                        var match = locations.find(function (l) {
+                            return l.city.toLowerCase() === (address.city || "").toLowerCase();
+                        });
+                        if (match) {
+                            selectedLocationId = String(match.id);
+                            document.getElementById("deliveryLocation").value = selectedLocationId;
+                            localStorage.setItem("rabbent_location", selectedLocationId);
+                            updateDeliveryEstimate();
+                            return;
+                        }
+                    }
+                    hint.textContent = "Choose a city to see the delivery fee and estimated time.";
+                }
+            }
+
+            function renderLines() {
+                var wrap = document.getElementById("checkoutLines");
+                if (!cart || !cart.items || !cart.items.length) {
+                    wrap.innerHTML = '<div class="alert-elegant error">Your bag is empty.</div>';
+                    document.getElementById("placeOrderBtn").disabled = true;
+                    return;
+                }
+                wrap.innerHTML = cart.items.map(function (i) {
+                    return '<div class="order-line"><span>' + Rab.escapeHtml(i.productName) +
+                        ' <span class="text-muted-soft">× ' + i.quantity + " (" + Rab.escapeHtml(i.size) + "/" + Rab.escapeHtml(i.color) + ")</span></span>" +
+                        "<strong>" + Rab.money(i.lineTotal) + "</strong></div>";
+                }).join("");
+            }
+
+            function recalc() {
+                var subtotal = cart ? cart.subtotal : 0;
+                var delivery = cart ? cart.deliveryFee : 0;
+                var discount = Number(window.__couponDiscount || 0);
+                document.getElementById("coSubtotal").textContent = Rab.money(subtotal);
+                document.getElementById("coDelivery").textContent = delivery ? Rab.money(delivery) : "Free";
+                document.getElementById("coTotal").textContent = Rab.money(Math.max(0, subtotal + delivery - discount));
+                var row = document.getElementById("discountRow");
+                row.hidden = discount <= 0;
+                document.getElementById("coDiscount").textContent = "- " + Rab.money(discount);
+                updateManualPaymentFields();
+            }
+
+            async function loadCart() {
+                try {
+                    cart = await Rab.api("/api/cart" + (selectedLocationId ? "?deliveryLocationId=" + selectedLocationId : ""));
+                    renderLines();
+                    recalc();
+                } catch (e) {
+                    document.getElementById("checkoutError").innerHTML = '<div class="alert-elegant error mb-3">' + Rab.escapeHtml(e.message) + "</div>";
+                }
+            }
+
+            async function loadAddresses() {
+                try {
+                    addresses = await Rab.api("/api/addresses");
+                    var user = Rab.getUser();
+                    if (!addresses.length && user) {
+                        document.getElementById("newFullName").value = user.fullName || "";
+                        document.getElementById("newPhone").value = user.phone || "";
+                    }
+                    renderAddresses();
+                } catch (e) { addresses = []; renderAddresses(); }
+            }
+
+            async function loadLocations() {
+                var select = document.getElementById("deliveryLocation");
+                try {
+                    locations = await Rab.api("/api/delivery-locations");
+                    select.innerHTML = '<option value="">Select delivery city</option>' + locations.map(function (l) {
+                        return '<option value="' + l.id + '">' + Rab.escapeHtml(l.name) + " · " + Rab.money(l.deliveryFee) + "</option>";
+                    }).join("");
+                    if (selectedLocationId && locations.some(function (l) { return String(l.id) === String(selectedLocationId); })) {
+                        select.value = selectedLocationId;
+                    } else {
+                        selectedLocationId = "";
+                    }
+                    updateDeliveryEstimate();
+                } catch (e) { /* silent */ }
+            }
+
+            document.getElementById("deliveryLocation").addEventListener("change", function (e) {
+                selectedLocationId = e.target.value;
+                if (selectedLocationId) localStorage.setItem("rabbent_location", selectedLocationId);
+                else localStorage.removeItem("rabbent_location");
+                updateDeliveryEstimate();
+                loadCart();
+            });
+
+            document.getElementById("applyCoupon").addEventListener("click", async function () {
+                var code = document.getElementById("couponCode").value.trim();
+                var msg = document.getElementById("couponMessage");
+                if (!code) { msg.textContent = "Enter a coupon code."; msg.className = "text-xs mb-2 text-sale"; return; }
+                var btn = this;
+                btn.disabled = true;
+                try {
+                    var result = await Rab.api("/api/coupons/validate", {
+                        method: "POST",
+                        body: { code: code, orderAmount: cart ? cart.subtotal : 0 }
+                    });
+                    if (result.isValid) {
+                        window.__couponDiscount = result.discountAmount;
+                        window.__couponCode = result.code || code;
+                        msg.textContent = result.message || "Coupon applied.";
+                        msg.className = "text-xs mb-2 text-success-soft";
+                    } else {
+                        window.__couponDiscount = 0;
+                        window.__couponCode = "";
+                        msg.textContent = result.message || "This coupon is not valid.";
+                        msg.className = "text-xs mb-2 text-sale";
+                    }
+                    recalc();
+                } catch (e) {
+                    window.__couponDiscount = 0;
+                    msg.textContent = e.message;
+                    msg.className = "text-xs mb-2 text-sale";
+                    recalc();
+                } finally {
+                    btn.disabled = false;
+                }
+            });
+
+            /* ---------- Google Maps ---------- */
+            window.initCheckoutMap = function () {
+                var el = document.getElementById("checkoutMap");
+                if (!el || !window.google) return;
+                document.getElementById("mapPlaceholder").style.display = "none";
+                map = new google.maps.Map(el, {
+                    center: { lat: 24.8607, lng: 67.0011 },
+                    zoom: 12,
+                    disableDefaultUI: true,
+                    zoomControl: true
+                });
+                geocoder = new google.maps.Geocoder();
+                map.addListener("click", function (e) {
+                    setMarker(e.latLng.lat(), e.latLng.lng());
+                    reverseGeocode(e.latLng.lat(), e.latLng.lng());
+                });
+            };
+
+            function setMarker(lat, lng) {
+                document.getElementById("newLatitude").value = lat;
+                document.getElementById("newLongitude").value = lng;
+                document.getElementById("mapCoords").textContent = "Selected: " + lat.toFixed(5) + ", " + lng.toFixed(5);
+                if (!map || !window.google) return;
+                if (!marker) {
+                    marker = new google.maps.Marker({ map: map, position: { lat: lat, lng: lng }, draggable: true });
+                    marker.addListener("dragend", function (ev) {
+                        setMarker(ev.latLng.lat(), ev.latLng.lng());
+                        reverseGeocode(ev.latLng.lat(), ev.latLng.lng());
+                    });
+                } else {
+                    marker.setPosition({ lat: lat, lng: lng });
+                }
+                map.panTo({ lat: lat, lng: lng });
+            }
+
+            function reverseGeocode(lat, lng) {
+                if (!geocoder) return;
+                geocoder.geocode({ location: { lat: lat, lng: lng } }, function (results, status) {
+                    if (status !== "OK" || !results || !results[0]) return;
+                    var comps = results[0].address_components;
+                    function pick(type) {
+                        var c = comps.find(function (x) { return x.types.indexOf(type) >= 0; });
+                        return c ? c.long_name : "";
+                    }
+                    var line = (pick("street_number") + " " + pick("route")).trim();
+                    if (line && !document.getElementById("newAddressLine1").value) document.getElementById("newAddressLine1").value = line;
+                    if (!document.getElementById("newCity").value) document.getElementById("newCity").value = pick("locality") || pick("administrative_area_level_2");
+                    if (!document.getElementById("newState").value) document.getElementById("newState").value = pick("administrative_area_level_1");
+                    if (!document.getElementById("newPostalCode").value) document.getElementById("newPostalCode").value = pick("postal_code");
+                });
+            }
+
+            document.getElementById("locateBtn").addEventListener("click", function () {
+                if (!navigator.geolocation) {
+                    Rab.toast("Location is not available in this browser.", "error");
+                    return;
+                }
+                navigator.geolocation.getCurrentPosition(function (pos) {
+                    setMarker(pos.coords.latitude, pos.coords.longitude);
+                    reverseGeocode(pos.coords.latitude, pos.coords.longitude);
+                }, function () {
+                    Rab.toast("Unable to retrieve your location.", "error");
+                });
+            });
+
+            if (GOOGLE_MAPS_KEY) {
+                var s = document.createElement("script");
+                s.src = "https://maps.googleapis.com/maps/api/js?key=" + encodeURIComponent(GOOGLE_MAPS_KEY) + "&callback=initCheckoutMap";
+                s.async = true;
+                s.onerror = function () { /* keep placeholder */ };
+                document.head.appendChild(s);
+            }
+
+            /* ---------- place order ---------- */
+            document.getElementById("placeOrderBtn").addEventListener("click", async function () {
+                var btn = this;
+                var errorBox = document.getElementById("checkoutError");
+                var manualMethod = selectedManualMethod();
+                var manualReference = null;
+                var manualTransferredAt = null;
+                var receiptFile = null;
+                errorBox.innerHTML = "";
+
+                if (!cart || !cart.items || !cart.items.length) {
+                    errorBox.innerHTML = '<div class="alert-elegant error mb-3">Your bag is empty.</div>';
+                    return;
+                }
+
+                var payload = {
+                    deliveryLocationId: selectedLocationId ? Number(selectedLocationId) : null,
+                    couponCode: window.__couponCode || null,
+                    paymentMethod: selectedPaymentMethod,
+                    notes: document.getElementById("orderNotes").value.trim() || null
+                };
+
+                if (!useNewAddress()) {
+                    payload.addressId = Number(selectedAddressId);
+                } else {
+                    payload.label = document.getElementById("newLabel").value.trim() || "Home";
+                    payload.fullName = document.getElementById("newFullName").value.trim();
+                    payload.phone = document.getElementById("newPhone").value.trim();
+                    payload.addressLine1 = document.getElementById("newAddressLine1").value.trim();
+                    payload.addressLine2 = document.getElementById("newAddressLine2").value.trim() || null;
+                    payload.city = document.getElementById("newCity").value.trim();
+                    payload.state = document.getElementById("newState").value.trim() || null;
+                    payload.postalCode = document.getElementById("newPostalCode").value.trim() || null;
+                    payload.country = document.getElementById("newCountry").value.trim() || "Pakistan";
+                    payload.saveAddress = document.getElementById("saveAddress").checked;
+                    var lat = document.getElementById("newLatitude").value;
+                    var lng = document.getElementById("newLongitude").value;
+                    payload.latitude = lat ? Number(lat) : null;
+                    payload.longitude = lng ? Number(lng) : null;
+
+                    if (!payload.fullName || !payload.phone || !payload.addressLine1 || !payload.city) {
+                        errorBox.innerHTML = '<div class="alert-elegant error mb-3">Please complete the required delivery fields (name, phone, address and city).</div>';
+                        window.scrollTo({ top: 180, behavior: "smooth" });
+                        return;
+                    }
+                }
+
+                if (manualMethod) {
+                    var methodInfo = paymentMethods.find(function (m) { return m.paymentMethod === manualMethod; });
+                    if (!methodInfo || !methodInfo.isEnabled) {
+                        errorBox.innerHTML = '<div class="alert-elegant error mb-3">This payment method is not configured. Choose cash on delivery or contact support.</div>';
+                        return;
+                    }
+                    manualReference = document.getElementById("paymentReference").value.trim();
+                    manualTransferredAt = document.getElementById("paymentTransferredAt").value;
+                    receiptFile = document.getElementById("paymentReceipt").files[0];
+                    if (!manualReference) {
+                        errorBox.innerHTML = '<div class="alert-elegant error mb-3">Enter the transaction reference shown by ' + Rab.escapeHtml(manualMethod) + '.</div>';
+                        return;
+                    }
+                    if (!manualTransferredAt || isNaN(new Date(manualTransferredAt).getTime())) {
+                        errorBox.innerHTML = '<div class="alert-elegant error mb-3">Enter the date and time of your transfer.</div>';
+                        return;
+                    }
+                    if (!receiptFile) {
+                        errorBox.innerHTML = '<div class="alert-elegant error mb-3">Upload your transfer receipt.</div>';
+                        return;
+                    }
+                    if (receiptFile.size > 5 * 1024 * 1024) {
+                        errorBox.innerHTML = '<div class="alert-elegant error mb-3">The receipt must be 5 MB or smaller.</div>';
+                        return;
+                    }
+                    payload.paymentReference = manualReference;
+                    payload.paymentTransferredAt = new Date(manualTransferredAt).toISOString();
+                }
+
+                btn.disabled = true;
+                btn.textContent = "Placing order…";
+                try {
+                    var order = await Rab.api("/api/orders/checkout", { method: "POST", body: payload });
+                    if (manualMethod) {
+                        btn.textContent = "Uploading receipt…";
+                        var receiptForm = new FormData();
+                        receiptForm.append("receipt", receiptFile);
+                        receiptForm.append("paymentReference", manualReference);
+                        receiptForm.append("paymentTransferredAt", payload.paymentTransferredAt);
+                        order = await Rab.api("/api/orders/" + order.id + "/payment-receipt", { method: "POST", body: receiptForm });
+                    }
+                    localStorage.removeItem("rabbent_location");
+                    Rab.updateCartCount();
+                    window.location.href = "/order-confirmation/" + order.id;
+                } catch (e) {
+                    errorBox.innerHTML = '<div class="alert-elegant error mb-3">' + Rab.escapeHtml(e.message) + "</div>";
+                    window.scrollTo({ top: 180, behavior: "smooth" });
+                    btn.disabled = false;
+                    btn.textContent = "Place order";
+                }
+            });
+
+            loadPaymentMethods();
+            loadLocations().then(function () {
+                loadAddresses();
+                loadCart();
+            });
+        })();
+    </script>
+}

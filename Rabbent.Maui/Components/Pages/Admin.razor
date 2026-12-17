@@ -1,0 +1,17 @@
+﻿@page "/admin"
+@attribute [Authorize(Roles = "Admin")]
+@layout AdminLayout
+@inject IAuthState AuthState
+@inject NavigationManager Navigation
+
+<PageTitle>Administration | RABBENT</PageTitle>
+<AdminOverview />
+
+@code {
+    protected override void OnInitialized()
+    {
+        if (AuthState.Current is not { IsExpired: false }) { Navigation.NavigateTo("/login?returnUrl=/admin"); return; }
+        if (!AuthState.Current.IsAdmin) Navigation.NavigateTo("/access-denied");
+    }
+}
+

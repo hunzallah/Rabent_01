@@ -1,0 +1,25 @@
+﻿@page "/account"
+@attribute [Authorize]
+@layout CustomerLayout
+@inject IAuthState AuthState
+@inject NavigationManager Navigation
+
+<PageTitle>Your account | RABBENT</PageTitle>
+
+@if (AuthState.Current is { IsExpired: false } session)
+{
+    <div class="rb-page-header"><div><p class="rb-eyebrow">RABBENT account</p><h1>Your account</h1><p>@session.User.Email Â· @session.User.Role</p></div></div>
+    <AccountPanel />
+    <div class="rb-form rb-account-links">
+        @if (session.IsAdmin) { <a class="rb-btn rb-btn--primary" href="/admin">Open administration</a> }
+        <a class="rb-btn rb-btn--ghost" href="/logout">Sign out</a>
+    </div>
+}
+
+@code {
+    protected override void OnInitialized()
+    {
+        if (AuthState.Current is not { IsExpired: false }) Navigation.NavigateTo("/login?returnUrl=/account");
+    }
+}
+

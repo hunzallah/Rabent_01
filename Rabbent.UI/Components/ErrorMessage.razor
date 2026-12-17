@@ -1,0 +1,41 @@
+@if (!string.IsNullOrWhiteSpace(Title) || !string.IsNullOrWhiteSpace(Message))
+{
+    <div class="rb-alert rb-alert--danger" role="alert">
+        <div class="rb-alert__content">
+            @if (!string.IsNullOrWhiteSpace(Title))
+            {
+                <strong class="rb-alert__title">@Title</strong>
+            }
+            @if (!string.IsNullOrWhiteSpace(Message))
+            {
+                <p class="rb-alert__message">@Message</p>
+            }
+        </div>
+
+        @if (OnRetry.HasDelegate)
+        {
+            <button type="button" class="rb-btn rb-btn--small rb-btn--ghost" @onclick="RetryAsync">
+                @RetryText
+            </button>
+        }
+    </div>
+}
+
+@code {
+    [Parameter]
+    public string? Title { get; set; }
+
+    [Parameter]
+    public string? Message { get; set; }
+
+    [Parameter]
+    public EventCallback OnRetry { get; set; }
+
+    [Parameter]
+    public string RetryText { get; set; } = "Try again";
+
+    private Task RetryAsync()
+    {
+        return OnRetry.InvokeAsync();
+    }
+}

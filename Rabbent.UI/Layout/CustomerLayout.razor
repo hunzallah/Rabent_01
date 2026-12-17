@@ -1,0 +1,72 @@
+@inherits LayoutComponentBase
+@implements IDisposable
+@inject IAuthState AuthState
+
+<div class="rb-shell">
+    <header class="rb-site-header">
+        <div class="rb-container rb-site-header__inner">
+            <NavLink class="rb-brand" href="/" Match="NavLinkMatch.All" aria-label="RABBENT home">
+                <span class="rb-brand__mark">R</span>
+                <span class="rb-brand__name">RABBENT</span>
+            </NavLink>
+
+            <nav class="rb-nav" aria-label="Primary navigation">
+                <NavLink href="/" Match="NavLinkMatch.All">Home</NavLink>
+                <NavLink href="/shop">Shop</NavLink>
+                <NavLink href="/cart">Cart</NavLink>
+
+                @if (AuthState.Current is { IsExpired: false } session)
+                {
+                    <NavLink href="/account">Account</NavLink>
+                    <NavLink href="/wishlist">Wishlist</NavLink>
+                    <NavLink href="/orders">Orders</NavLink>
+
+                    @if (session.IsAdmin)
+                    {
+                        <NavLink href="/admin">Admin</NavLink>
+                    }
+
+                    <NavLink href="/logout">Sign out</NavLink>
+                }
+                else
+                {
+                    <NavLink href="/login">Sign in</NavLink>
+                    <NavLink href="/register">Create account</NavLink>
+                }
+            </nav>
+        </div>
+    </header>
+
+    <main class="rb-main">
+        <div class="rb-container">
+            @Body
+        </div>
+    </main>
+
+    <footer class="rb-site-footer">
+        <div class="rb-container rb-site-footer__inner">
+            <div>
+                <span class="rb-brand__name">RABBENT</span>
+                <p>Considered pieces for an intentional wardrobe.</p>
+            </div>
+            <p class="rb-site-footer__fine">&copy; @DateTime.UtcNow.Year RABBENT. All rights reserved.</p>
+        </div>
+    </footer>
+</div>
+
+@code {
+    protected override void OnInitialized()
+    {
+        AuthState.Changed += OnAuthStateChanged;
+    }
+
+    private void OnAuthStateChanged()
+    {
+        _ = InvokeAsync(StateHasChanged);
+    }
+
+    public void Dispose()
+    {
+        AuthState.Changed -= OnAuthStateChanged;
+    }
+}

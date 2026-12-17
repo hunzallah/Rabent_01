@@ -1,0 +1,187 @@
+@{
+    Layout = "_AdminLayout";
+    ViewData["Title"] = "Orders";
+    ViewData["Subtitle"] = "Fulfil, track and update customer orders";
+    ViewData["AdminSection"] = "orders";
+}
+
+<div class="admin-card">
+    <div class="admin-card__head">
+        <h2>Order queue</h2>
+        <button class="btn btn-ghost btn-sm" id="refreshOrders">Refresh</button>
+    </div>
+    <div class="admin-card__body">
+        <div class="filter-bar">
+            <input class="form-control" id="orderSearch" placeholder="Search order, customer, email" />
+            <select class="form-select" id="statusFilter" style="max-width:190px">
+                <option value="">All statuses</option>
+                <option>Pending</option>
+                <option>Confirmed</option>
+                <option>Processing</option>
+                <option>Shipped</option>
+                <option>Delivered</option>
+                <option>Cancelled</option>
+            </select>
+        </div>
+        <div id="ordersError"></div>
+        <div class="admin-table-wrap">
+            <table class="table table-elegant align-middle">
+                <thead><tr><th>Order</th><th>Customer</th><th>Date</th><th>Items</th><th>Status</th><th class="text-end">Total</th><th class="text-end">Actions</th></tr></thead>
+                <tbody id="ordersBody"><tr><td colspan="7" class="text-center py-4 text-muted-soft">Loading…</td></tr></tbody>
+            </table>
+        </div>
+        <div class="pager" id="ordersPager"></div>
+    </div>
+</div>
+
+<div class="modal fade" id="orderModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="orderModalTitle">Order</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body" id="orderModalBody"></div>
+            <div class="modal-footer">
+                <div class="me-auto d-flex gap-2">
+                    <select class="form-select form-select-sm" id="orderStatusSelect" style="width:auto">
+                        <option>Pending</option>
+                        <option>Confirmed</option>
+                        <option>Processing</option>
+                        <option>Shipped</option>
+                        <option>Delivered</option>
+                        <option>Cancelled</option>
+                    </select>
+                    <button class="btn btn-sm btn-ink" id="updateStatusBtn">Update status</button>
+                </div>
+                <button class="btn btn-sm btn-danger-soft" id="deleteOrderBtn">Delete</button>
+                <button type="button" class="btn btn-sm btn-ghost" data-bs-dismiss="modal">Close</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        (function () {
+            var page = 1;
+            var currentOrder = null;
+            var modal = null;
+
+            function getModal() {
+                if (!modal) modal = new bootstrap.Modal(document.getElementById("orderModal"));
+                return modal;
+            }
+
+            async function load(p) {
+                page = p || page;
+                var body = document.getElementById("ordersBody");
+                body.innerHTML = '<tr><td colspan="7" class="text-center py-4 text-muted-soft">Loading…</td></tr>';
+                var search = document.getElementById("orderSearch").value.trim();
+                var status = document.getElementById("statusFilter").value;
+                var params = "?page=" + page + "&pageSize=15" + (search ? "&search=" + encodeURIComponent(search) : "") + (status ? "&status=" + encodeURIComponent(status) : "");
+                try {
+                    var data = await Rab.api("/api/orders/admin/all" + params);
+                    var items = data.items || [];
+                    if (!items.length) {
+                        body.innerHTML = '<tr><td colspan="7" class="text-center py-4 text-muted-soft">No orders found.</td></tr>';
+                        document.getElementById("ordersPager").innerHTML = "";
+                        return;
+                    }
+                    body.innerHTML = items.map(function (o) {
+                        return "<tr>" +
+                            "<td><strong>" + Rab.escapeHtml(o.orderNumber) + "</strong></td>" +
+                            "<td>" + Rab.escapeHtml(o.customerName) + "</td>" +
+                            "<td>" + Rab.formatDate(o.createdAt) + "</td>" +
+                            "<td>" + o.itemCount + "</td>" +
+                            "<td>" + Rab.statusPill(o.status) + "</td>" +
+                            '<td class="text-end">' + Rab.money(o.totalAmount) + "</td>" +
+                            '<td class="text-end"><button class="btn btn-sm btn-outline-ink" data-view="' + o.id + '">View</button></td></tr>';
+                    }).join("");
+                    body.querySelectorAll("[data-view]").forEach(function (btn) {
+                        btn.addEventListener("click", function () { openOrder(btn.getAttribute("data-view")); });
+                    });
+                    Rab.renderPager(document.getElementById("ordersPager"), data.page, data.totalPages, function (p) { load(p); });
+                } catch (e) {
+                    body.innerHTML = '<tr><td colspan="7" class="text-danger py-4">' + Rab.escapeHtml(e.message) + "</td></tr>";
+                }
+            }
+
+            async function openOrder(id) {
+                getModal();
+                var body = document.getElementById("orderModalBody");
+                body.innerHTML = '<div class="text-center py-4"><div class="page-loader__spinner mx-auto"></div></div>';
+                getModal().show();
+                try {
+                    var o = await Rab.api("/api/orders/admin/" + id);
+                    currentOrder = o;
+                    document.getElementById("orderModalTitle").textContent = o.orderNumber;
+                    document.getElementById("orderStatusSelect").value = o.status;
+                    body.innerHTML =
+                        '<div class="d-flex justify-content-between mb-3"><span class="text-muted-soft text-xs">' + Rab.formatDateTime(o.createdAt) + "</span>" + Rab.statusPill(o.status) + "</div>" +
+                        '<div class="row g-3 mb-3">' +
+                            '<div class="col-sm-6"><div class="text-xs text-muted-soft">Customer</div><strong>' + Rab.escapeHtml(o.customerName) + "</strong><br><span class=\"text-xs text-muted-soft\">" + Rab.escapeHtml(o.customerEmail) + "</span></div>" +
+                            '<div class="col-sm-6"><div class="text-xs text-muted-soft">Payment</div><strong>' + Rab.escapeHtml(o.paymentMethod) + "</strong><br><span class=\"text-xs text-muted-soft\">" + Rab.escapeHtml(o.deliveryLocationName || o.shippingCity) + "</span></div>" +
+                        "</div>" +
+                        '<div class="mb-3">' + (o.items || []).map(function (i) {
+                            return '<div class="order-line"><span>' + Rab.escapeHtml(i.productName) + ' <span class="text-muted-soft">' + Rab.escapeHtml(i.size) + "/" + Rab.escapeHtml(i.color) + " × " + i.quantity + "</span></span><strong>" + Rab.money(i.lineTotal) + "</strong></div>";
+                        }).join("") + "</div>" +
+                        '<div class="summary-row"><span>Subtotal</span><span>' + Rab.money(o.subtotal) + "</span></div>" +
+                        '<div class="summary-row"><span>Delivery</span><span>' + Rab.money(o.deliveryFee) + "</span></div>" +
+                        (o.discountAmount > 0 ? '<div class="summary-row"><span>Discount ' + Rab.escapeHtml(o.couponCode || "") + '</span><span class="text-success-soft">- ' + Rab.money(o.discountAmount) + "</span></div>" : "") +
+                        '<div class="summary-row total"><span>Total</span><span>' + Rab.money(o.totalAmount) + "</span></div>" +
+                        '<div class="divider"></div>' +
+                        '<div class="text-xs text-muted-soft"><strong class="text-dark">Delivery address</strong><br>' +
+                        Rab.escapeHtml(o.shippingFullName) + " · " + Rab.escapeHtml(o.shippingPhone) + "<br>" +
+                        Rab.escapeHtml(o.shippingAddressLine1) + (o.shippingAddressLine2 ? ", " + Rab.escapeHtml(o.shippingAddressLine2) : "") + "<br>" +
+                        Rab.escapeHtml(o.shippingCity) + ", " + Rab.escapeHtml(o.shippingState || "") + " " + Rab.escapeHtml(o.shippingPostalCode || "") + "<br>" +
+                        Rab.escapeHtml(o.shippingCountry) + "</div>" +
+                        (o.notes ? '<div class="mt-3 text-xs"><strong class="text-dark">Notes</strong><br><span class="text-muted-soft">' + Rab.escapeHtml(o.notes) + "</span></div>" : "") +
+                        (o.cancellationReason ? '<div class="mt-2 text-xs text-sale"><strong>Cancellation reason:</strong> ' + Rab.escapeHtml(o.cancellationReason) + "</div>" : "");
+                } catch (e) {
+                    body.innerHTML = '<div class="alert-elegant error">' + Rab.escapeHtml(e.message) + "</div>";
+                }
+            }
+
+            document.getElementById("updateStatusBtn").addEventListener("click", async function () {
+                if (!currentOrder) return;
+                var btn = this;
+                btn.disabled = true;
+                try {
+                    await Rab.api("/api/orders/admin/" + currentOrder.id + "/status", {
+                        method: "PUT",
+                        body: { status: document.getElementById("orderStatusSelect").value }
+                    });
+                    Rab.toast("Order status updated.", "success");
+                    getModal().hide();
+                    load(page);
+                } catch (e) {
+                    Rab.toast(e.message, "error");
+                } finally {
+                    btn.disabled = false;
+                }
+            });
+
+            document.getElementById("deleteOrderBtn").addEventListener("click", async function () {
+                if (!currentOrder) return;
+                if (!confirm("Delete this order permanently? Inventory will be restored where applicable.")) return;
+                try {
+                    await Rab.api("/api/orders/admin/" + currentOrder.id, { method: "DELETE" });
+                    Rab.toast("Order deleted.", "success");
+                    getModal().hide();
+                    load(page);
+                } catch (e) {
+                    Rab.toast(e.message, "error");
+                }
+            });
+
+            document.getElementById("refreshOrders").addEventListener("click", function () { load(1); });
+            document.getElementById("statusFilter").addEventListener("change", function () { load(1); });
+            document.getElementById("orderSearch").addEventListener("keydown", function (e) {
+                if (e.key === "Enter") { e.preventDefault(); load(1); }
+            });
+
+            load(1);
+        })();
+    </script>
+}

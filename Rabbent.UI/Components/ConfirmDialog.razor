@@ -1,0 +1,76 @@
+@if (IsOpen)
+{
+    <div class="rb-dialog-backdrop" @onclick="CancelAsync">
+        <div class="rb-dialog" role="dialog" aria-modal="true" aria-labelledby="@TitleId" @onclick:stopPropagation="true">
+            <div class="rb-dialog__header">
+                <h2 class="rb-dialog__title" id="@TitleId">@Title</h2>
+                <button type="button" class="rb-icon-button" aria-label="Close" @onclick="CancelAsync" disabled="@Busy">
+                    &times;
+                </button>
+            </div>
+
+            @if (!string.IsNullOrWhiteSpace(Message))
+            {
+                <p class="rb-dialog__message">@Message</p>
+            }
+
+            @if (ChildContent is not null)
+            {
+                <div class="rb-dialog__body">@ChildContent</div>
+            }
+
+            <div class="rb-dialog__actions">
+                <button type="button" class="rb-btn rb-btn--ghost" @onclick="CancelAsync" disabled="@Busy">
+                    @CancelText
+                </button>
+                <button type="button" class="@(Danger ? "rb-btn rb-btn--danger" : "rb-btn rb-btn--primary")" @onclick="ConfirmAsync" disabled="@Busy">
+                    @ConfirmText
+                </button>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private readonly string TitleId = $"rb-dialog-{Guid.NewGuid():N}";
+
+    [Parameter]
+    public bool IsOpen { get; set; }
+
+    [Parameter]
+    public string Title { get; set; } = "Please confirm";
+
+    [Parameter]
+    public string? Message { get; set; }
+
+    [Parameter]
+    public string ConfirmText { get; set; } = "Confirm";
+
+    [Parameter]
+    public string CancelText { get; set; } = "Cancel";
+
+    [Parameter]
+    public bool Danger { get; set; }
+
+    [Parameter]
+    public bool Busy { get; set; }
+
+    [Parameter]
+    public EventCallback OnConfirm { get; set; }
+
+    [Parameter]
+    public EventCallback OnCancel { get; set; }
+
+    [Parameter]
+    public RenderFragment? ChildContent { get; set; }
+
+    private Task ConfirmAsync()
+    {
+        return Busy ? Task.CompletedTask : OnConfirm.InvokeAsync();
+    }
+
+    private Task CancelAsync()
+    {
+        return Busy ? Task.CompletedTask : OnCancel.InvokeAsync();
+    }
+}

@@ -1,0 +1,118 @@
+@{
+    ViewData["Title"] = "Wishlist";
+    ViewData["Page"] = "wishlist";
+}
+
+<section class="page-hero">
+    <div class="container-xl">
+        <div class="breadcrumb-line"><a href="/">Home</a> &nbsp;/&nbsp; Wishlist</div>
+        <h1>Saved pieces</h1>
+        <p>Your considered edit &mdash; keep your favourites here and revisit them any time.</p>
+    </div>
+</section>
+
+<section class="section-sm">
+    <div class="container-xl">
+        <div id="wishlistGrid" class="product-grid"></div>
+        <div id="wishlistEmpty" hidden>
+            <div class="empty-state">
+                <i class="bi bi-heart"></i>
+                <h3>Your wishlist is empty</h3>
+                <p>Tap the heart on any piece to save it for later.</p>
+                <a class="btn btn-ink" href="/shop">Explore the collection</a>
+            </div>
+        </div>
+    </div>
+</section>
+
+@section Scripts {
+    <script>
+        (function () {
+            function card(item) {
+                var hasDiscount = item.discountPrice && item.discountPrice < item.price;
+                return '<article class="product-card">' +
+                    '<div class="product-card__media">' +
+                        '<a href="/product/' + item.productId + '">' +
+                            '<img src="' + Rab.escapeHtml(item.imageUrl || Rab.placeholderImage()) + '" alt="' + Rab.escapeHtml(item.productName) + '" loading="lazy" onerror="this.src=\'' + Rab.placeholderImage() + '\'">' +
+                        "</a>" +
+                        '<div class="product-card__badges">' +
+                            (!item.inStock ? '<span class="badge-soft badge-soft--light">Sold out</span>' : "") +
+                            (hasDiscount ? '<span class="badge-soft badge-soft--sale">Sale</span>' : "") +
+                        "</div>" +
+                        '<div class="product-card__actions">' +
+                            '<button type="button" class="icon-btn" title="Remove" data-remove="' + item.productId + '"><i class="bi bi-x-lg"></i></button>' +
+                        "</div>" +
+                    "</div>" +
+                    '<div class="product-card__body">' +
+                        '<h3 class="product-card__title"><a href="/product/' + item.productId + '">' + Rab.escapeHtml(item.productName) + "</a></h3>" +
+                        '<div class="product-card__price"><span>' + Rab.money(item.effectivePrice) + "</span>" +
+                        (hasDiscount ? "<del>" + Rab.money(item.price) + "</del>" : "") + "</div>" +
+                        '<button type="button" class="btn btn-sm btn-outline-ink w-100 mt-2" data-move="' + item.productId + '">' +
+                            (item.inStock ? "Move to bag" : "View product") +
+                        "</button>" +
+                    "</div>" +
+                "</article>";
+            }
+
+            async function load() {
+                var grid = document.getElementById("wishlistGrid");
+                grid.innerHTML = Rab.skeletonCards(4);
+                try {
+                    var items = await Rab.api("/api/wishlist");
+                    Rab.updateWishlistCount();
+                    if (!items || !items.length) {
+                        grid.innerHTML = "";
+                        document.getElementById("wishlistEmpty").hidden = false;
+                        return;
+                    }
+                    document.getElementById("wishlistEmpty").hidden = true;
+                    grid.innerHTML = items.map(card).join("");
+                    wire();
+                } catch (e) {
+                    grid.innerHTML = '<div class="alert-elegant error" style="grid-column:1/-1">' + Rab.escapeHtml(e.message) + "</div>";
+                }
+            }
+
+            function wire() {
+                document.querySelectorAll("[data-remove]").forEach(function (btn) {
+                    btn.addEventListener("click", async function () {
+                        var id = btn.getAttribute("data-remove");
+                        Rab.setLoading(true);
+                        try {
+                            await Rab.api("/api/wishlist/product/" + id, { method: "DELETE" });
+                            Rab.toast("Removed from wishlist.", "success");
+                            await load();
+                        } catch (e) {
+                            Rab.toast(e.message, "error");
+                        } finally {
+                            Rab.setLoading(false);
+                        }
+                    });
+                });
+                document.querySelectorAll("[data-move]").forEach(function (btn) {
+                    btn.addEventListener("click", async function () {
+                        var id = btn.getAttribute("data-move");
+                        Rab.setLoading(true);
+                        try {
+                            var variants = await Rab.api("/api/products/" + id + "/variants");
+                            var variant = (variants || []).find(function (v) { return v.inStock; });
+                            if (!variant) {
+                                window.location.href = "/product/" + id;
+                                return;
+                            }
+                            await Rab.api("/api/cart/items", { method: "POST", body: { productVariantId: variant.id, quantity: 1 } });
+                            Rab.toast("Moved to your bag.", "success");
+                            Rab.updateCartCount();
+                        } catch (e) {
+                            Rab.toast(e.message, "error");
+                        } finally {
+                            Rab.setLoading(false);
+                        }
+                    });
+                });
+            }
+
+            load();
+        })();
+    </script>
+}
