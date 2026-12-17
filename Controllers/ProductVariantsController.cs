@@ -21,6 +21,26 @@ public class ProductVariantsController : ControllerBase
         _db = db;
     }
 
+    [HttpGet("variants")]
+    [Authorize(Roles = Roles.Admin)]
+    public async Task<IActionResult> AdminGetAll([FromQuery] string? search, [FromQuery] int page = 1, [FromQuery] int pageSize = 20)
+    {
+        page = Math.Max(1, page);
+        pageSize = Math.Clamp(pageSize, 1, 100);
+        var query = _db.ProductVariants.AsNoTracking();
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            var term = search.Trim();
+            query = query.Where(v => v.Sku.Contains(term) || v.Product!.Name.Contains(term));
+        }
+
+        var total = await query.CountAsync();
+        var variants = await query.Include(v => v.Product).Include(v => v.Inventory)
+            .OrderBy(v => v.Product!.Name).ThenBy(v => v.Sku)
+            .Skip((page - 1) * pageSize).Take(pageSize).ToListAsync();
+        return Ok(PagedResult<ProductVariantDto>.Create(variants.Select(DtoMapper.ToDto).ToList(), total, page, pageSize));
+    }
+
     [HttpGet("products/{productId:int}/variants")]
     [AllowAnonymous]
     public async Task<IActionResult> GetByProduct(int productId)

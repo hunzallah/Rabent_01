@@ -1,5 +1,6 @@
 using Rabbent.Api.DTOs;
 using Rabbent.Api.Models;
+using Rabbent.Api.Services;
 
 namespace Rabbent.Api.Helpers;
 
@@ -77,8 +78,24 @@ public static class DtoMapper
             AverageRating = AverageRating(product),
             ReviewCount = ReviewCount(product),
             CreatedAt = product.CreatedAt,
-            Variants = product.Variants.Select(ToDto).ToList()
+            Variants = product.Variants.Select(ToDto).ToList(),
+            Images = ToImageDtos(product)
         };
+    }
+
+    /// <summary>The gallery with the main picture first.</summary>
+    public static List<ProductImageDto> ToImageDtos(Product product)
+    {
+        var images = product.Images.OrderBy(i => i.SortOrder).ThenBy(i => i.Id).Select(i => new ProductImageDto
+        {
+            Id = i.Id,
+            Url = i.Url,
+            IsPrimary = i.Url == product.ImageUrl,
+            IsUploaded = ProductImageService.StoredNameFrom(i.Url) is not null
+        }).ToList();
+        if (!string.IsNullOrWhiteSpace(product.ImageUrl) && images.All(i => !i.IsPrimary))
+            images.Add(new ProductImageDto { Url = product.ImageUrl, IsPrimary = true, IsUploaded = ProductImageService.StoredNameFrom(product.ImageUrl) is not null });
+        return images.OrderByDescending(i => i.IsPrimary).ToList();
     }
 
     public static ProductListItemDto ToListItemDto(Product product)
@@ -111,6 +128,7 @@ public static class DtoMapper
         {
             Id = variant.Id,
             ProductId = variant.ProductId,
+            ProductName = variant.Product?.Name,
             Size = variant.Size,
             Color = variant.Color,
             Sku = variant.Sku,
@@ -226,6 +244,7 @@ public static class DtoMapper
             Size = item.Size,
             Color = item.Color,
             Sku = item.Sku,
+            ImageUrl = item.Product?.ImageUrl,
             UnitPrice = item.UnitPrice,
             Quantity = item.Quantity,
             LineTotal = item.LineTotal
@@ -259,7 +278,7 @@ public static class DtoMapper
             TotalAmount = order.TotalAmount,
             CouponCode = order.CouponCode,
             DeliveryLocationId = order.DeliveryLocationId,
-            DeliveryLocationName = order.DeliveryLocation?.Name,
+            DeliveryLocationName = order.DeliveryLocationName ?? order.DeliveryLocation?.Name,
             ShippingFullName = order.ShippingFullName,
             ShippingPhone = order.ShippingPhone,
             ShippingAddressLine1 = order.ShippingAddressLine1,

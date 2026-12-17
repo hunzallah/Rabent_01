@@ -70,6 +70,7 @@ public sealed class SqlServerWorkflowTests
             db.Products.Add(product);
             db.ProductVariants.Add(variant);
             db.Coupons.Add(coupon);
+            db.DeliveryLocations.Add(TestStorage.FreeArea("Lahore"));
             await db.SaveChangesAsync();
 
             var httpContext = accessor.HttpContext!;
@@ -116,7 +117,7 @@ public sealed class SqlServerWorkflowTests
             Assert.Equal(1, await db.Coupons.Where(item => item.Id == coupon.Id).Select(item => item.TimesUsed).SingleAsync());
 
             httpContext.User = Principal(customer.Id, Roles.Customer);
-            var orders = new OrdersController(db, orderService, currentUser, new PaymentService(db, new TestHostEnvironment())) { ControllerContext = new ControllerContext { HttpContext = httpContext } };
+            var orders = new OrdersController(db, orderService, currentUser, new PaymentService(db, TestStorage.Local(new TestHostEnvironment()))) { ControllerContext = new ControllerContext { HttpContext = httpContext } };
             Assert.IsType<OkObjectResult>(await orders.GetById(order.Id));
             httpContext.User = Principal(otherCustomer.Id, Roles.Customer);
             await Assert.ThrowsAsync<ApiException>(() => orders.GetById(order.Id));

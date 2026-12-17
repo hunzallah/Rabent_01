@@ -48,6 +48,7 @@ public class OrderFactory : IOrderFactory
             Latitude = latitude,
             Longitude = longitude,
             DeliveryLocationId = location?.Id,
+            DeliveryLocationName = location?.Name,
             CouponId = coupon?.Id,
             CouponCode = coupon?.Code,
             Subtotal = subtotal,

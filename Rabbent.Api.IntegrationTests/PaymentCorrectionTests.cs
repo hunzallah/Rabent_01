@@ -152,7 +152,7 @@ public sealed class PaymentCorrectionTests(PaymentApiFactory api) : IClassFixtur
         // The customer cancels after the reviewer loaded the order but before the approval is saved.
         await using var db = api.CreateDb(new BeforeSave(async () =>
             (await http.PostAsJsonAsync($"/api/orders/{id}/cancel", new { reason = "Changed my mind" })).EnsureSuccessStatusCode()));
-        var service = new PaymentService(db, new TestHostEnvironment());
+        var service = new PaymentService(db, TestStorage.Local(new TestHostEnvironment()));
         var error = await Assert.ThrowsAsync<ApiException>(() => service.VerifyPaymentAsync(api.AdminId, "Admin", id, null));
         Assert.Equal(409, error.StatusCode);
         Assert.Equal(PaymentStatuses.Cancelled, Status(await OrderAsync(http, id)));
@@ -238,7 +238,7 @@ public sealed class PaymentCorrectionTests(PaymentApiFactory api) : IClassFixtur
         {
             var bytes = TestReceipts.Png(9);
             var file = new FormFile(new MemoryStream(bytes), 0, bytes.Length, "receipt", "new.png") { Headers = new HeaderDictionary(), ContentType = "image/png" };
-            var service = new PaymentService(db, new TestHostEnvironment { ContentRootPath = api.ContentRoot });
+            var service = new PaymentService(db, TestStorage.Local(new TestHostEnvironment { ContentRootPath = api.ContentRoot }));
             await Assert.ThrowsAsync<DbUpdateException>(() => service.SubmitReceiptAsync(customerId, id, file, null, null));
         }
         Assert.Equal(1, await MarkerAsync());

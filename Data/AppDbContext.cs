@@ -13,6 +13,7 @@ public class AppDbContext : DbContext
     public DbSet<User> Users => Set<User>();
     public DbSet<Category> Categories => Set<Category>();
     public DbSet<Product> Products => Set<Product>();
+    public DbSet<ProductImage> ProductImages => Set<ProductImage>();
     public DbSet<ProductVariant> ProductVariants => Set<ProductVariant>();
     public DbSet<Inventory> Inventories => Set<Inventory>();
     public DbSet<Address> Addresses => Set<Address>();
@@ -60,6 +61,16 @@ public class AppDbContext : DbContext
                 .HasForeignKey(x => x.CategoryId)
                 .OnDelete(DeleteBehavior.Restrict);
             entity.ToTable(t => t.HasCheckConstraint("CK_Product_Price", "[Price] >= 0 AND ([DiscountPrice] IS NULL OR ([DiscountPrice] >= 0 AND [DiscountPrice] <= [Price]))"));
+        });
+
+        modelBuilder.Entity<ProductImage>(entity =>
+        {
+            entity.Property(x => x.Url).IsRequired();
+            entity.HasIndex(x => x.Url);
+            entity.HasOne(x => x.Product)
+                .WithMany(p => p.Images)
+                .HasForeignKey(x => x.ProductId)
+                .OnDelete(DeleteBehavior.Cascade);
         });
 
         modelBuilder.Entity<ProductVariant>(entity =>

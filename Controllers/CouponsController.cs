@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using Rabbent.Api.Data;
 using Rabbent.Api.DTOs;
@@ -40,6 +41,7 @@ public class CouponsController : ControllerBase
 
     [HttpPost("validate")]
     [Authorize]
+    [EnableRateLimiting("Coupons")]
     public async Task<IActionResult> Validate([FromBody] ValidateCouponRequest request)
     {
         var result = await _couponService.ValidateAsync(request.Code, request.OrderAmount);

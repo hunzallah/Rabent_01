@@ -6,9 +6,10 @@ namespace Rabbent.Api.Data;
 
 public static class DbSeeder
 {
-    public static async Task SeedAsync(AppDbContext db, IPasswordHasherService hasher, IConfiguration configuration)
+    public static async Task SeedAsync(AppDbContext db, IPasswordHasherService hasher, IConfiguration configuration, bool includeSampleData)
     {
         await SeedUsersAsync(db, hasher, configuration);
+        if (!includeSampleData) return;
         await SeedDeliveryLocationsAsync(db);
         await SeedCategoriesAndProductsAsync(db);
         await SeedCouponsAsync(db);

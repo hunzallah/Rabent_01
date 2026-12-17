@@ -373,6 +373,10 @@ namespace Rabbent.Api.Migrations
                     b.Property<int?>("DeliveryLocationId")
                         .HasColumnType("int");
 
+                    b.Property<string>("DeliveryLocationName")
+                        .HasMaxLength(120)
+                        .HasColumnType("nvarchar(120)");
+
                     b.Property<decimal>("DiscountAmount")
                         .HasPrecision(18, 2)
                         .HasColumnType("decimal(18,2)");
@@ -736,6 +740,37 @@ namespace Rabbent.Api.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Rabbent.Api.Models.ProductImage", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("ProductId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Url")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ProductId");
+
+                    b.HasIndex("Url");
+
+                    b.ToTable("ProductImages");
+                });
+
             modelBuilder.Entity("Rabbent.Api.Models.ProductVariant", b =>
                 {
                     b.Property<int>("Id")
@@ -1021,6 +1056,17 @@ namespace Rabbent.Api.Migrations
                     b.Navigation("Category");
                 });
 
+            modelBuilder.Entity("Rabbent.Api.Models.ProductImage", b =>
+                {
+                    b.HasOne("Rabbent.Api.Models.Product", "Product")
+                        .WithMany("Images")
+                        .HasForeignKey("ProductId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Product");
+                });
+
             modelBuilder.Entity("Rabbent.Api.Models.ProductVariant", b =>
                 {
                     b.HasOne("Rabbent.Api.Models.Product", "Product")
@@ -1097,6 +1143,8 @@ namespace Rabbent.Api.Migrations
 
             modelBuilder.Entity("Rabbent.Api.Models.Product", b =>
                 {
+                    b.Navigation("Images");
+
                     b.Navigation("Reviews");
 
                     b.Navigation("Variants");

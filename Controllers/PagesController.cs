@@ -4,13 +4,6 @@ namespace Rabbent.Api.Controllers;
 
 public class PagesController : Controller
 {
-    private readonly IConfiguration _configuration;
-
-    public PagesController(IConfiguration configuration)
-    {
-        _configuration = configuration;
-    }
-
     [HttpGet("")]
     public IActionResult Home()
     {
@@ -58,7 +51,6 @@ public class PagesController : Controller
     [HttpGet("checkout")]
     public IActionResult Checkout()
     {
-        ViewBag.GoogleMapsKey = _configuration["GoogleMaps:ApiKey"] ?? string.Empty;
         return View("~/Views/Checkout/Index.cshtml");
     }
 
@@ -121,6 +113,12 @@ public class PagesController : Controller
     public IActionResult AdminBanners()
     {
         return View("~/Views/Admin/Banners.cshtml");
+    }
+
+    [HttpGet("admin/delivery-areas")]
+    public IActionResult AdminDeliveryAreas()
+    {
+        return View("~/Views/Admin/DeliveryAreas.cshtml");
     }
 
     [HttpGet("admin/reviews")]

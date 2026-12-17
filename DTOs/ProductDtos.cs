@@ -21,6 +21,26 @@ public class ProductDto
     public int ReviewCount { get; set; }
     public DateTime CreatedAt { get; set; }
     public List<ProductVariantDto> Variants { get; set; } = new();
+    public List<ProductImageDto> Images { get; set; } = new();
+}
+
+public class ProductImageDto
+{
+    /// <summary>0 for a main picture that only exists as the product's image URL.</summary>
+    public int Id { get; set; }
+    public string Url { get; set; } = string.Empty;
+    public bool IsPrimary { get; set; }
+    public bool IsUploaded { get; set; }
+}
+
+public class AddProductImagesRequest
+{
+    public List<IFormFile> Files { get; set; } = [];
+}
+
+public class ReplaceProductImageRequest
+{
+    public IFormFile? File { get; set; }
 }
 
 public class ProductListItemDto
@@ -88,6 +108,7 @@ public class ProductVariantDto
 {
     public int Id { get; set; }
     public int ProductId { get; set; }
+    public string? ProductName { get; set; }
     public string Size { get; set; } = string.Empty;
     public string Color { get; set; } = string.Empty;
     public string Sku { get; set; } = string.Empty;

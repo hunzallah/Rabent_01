@@ -36,8 +36,10 @@ public sealed class ManualPaymentWorkflowTests
         try
         {
             await db.Database.MigrateAsync();
+            db.DeliveryLocations.AddRange(TestStorage.FreeArea("Lahore"), TestStorage.FreeArea("Karachi"));
+            await db.SaveChangesAsync();
 
-            var paymentService = new PaymentService(db, host);
+            var paymentService = new PaymentService(db, TestStorage.Local(host));
             await paymentService.UpdateSettingAsync(new UpdatePaymentSettingRequest
             {
                 PaymentMethod = PaymentMethods.JazzCash,

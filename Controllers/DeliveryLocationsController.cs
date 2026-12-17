@@ -53,6 +53,7 @@ public class DeliveryLocationsController : ControllerBase
     [Authorize(Roles = Roles.Admin)]
     public async Task<IActionResult> Create([FromBody] DeliveryLocationRequest request)
     {
+        await EnsureNameIsFreeAsync(request);
         var location = new DeliveryLocation
         {
             Name = request.Name.Trim(),
@@ -78,6 +79,7 @@ public class DeliveryLocationsController : ControllerBase
             throw new ApiException(StatusCodes.Status404NotFound, "Delivery location not found.");
         }
 
+        await EnsureNameIsFreeAsync(request, id);
         location.Name = request.Name.Trim();
         location.City = request.City.Trim();
         location.DeliveryFee = request.DeliveryFee;
@@ -104,6 +106,7 @@ public class DeliveryLocationsController : ControllerBase
             var orders = await _db.Orders.Where(o => o.DeliveryLocationId == id).ToListAsync();
             foreach (var order in orders)
             {
+                order.DeliveryLocationName ??= location.Name;
                 order.DeliveryLocationId = null;
             }
 
@@ -118,5 +121,14 @@ public class DeliveryLocationsController : ControllerBase
         }
 
         return NoContent();
+    }
+
+    /// <summary>Customers choose between areas of one city by name, so the names must differ.</summary>
+    private async Task EnsureNameIsFreeAsync(DeliveryLocationRequest request, int? id = null)
+    {
+        var name = request.Name.Trim();
+        var city = request.City.Trim();
+        if (await _db.DeliveryLocations.AnyAsync(d => d.Id != id && d.Name == name && d.City == city))
+            throw new ApiException(StatusCodes.Status409Conflict, "This city already has a delivery area with that name.");
     }
 }

@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using Rabbent.Api.Data;
 using Rabbent.Api.DTOs;
@@ -37,6 +38,7 @@ public class OrdersController : ControllerBase
     }
 
     [HttpPost("checkout")]
+    [EnableRateLimiting("Orders")]
     public async Task<IActionResult> Checkout([FromBody] CheckoutRequest request)
     {
         var userId = _currentUser.GetRequiredUserId();
@@ -87,7 +89,7 @@ public class OrdersController : ControllerBase
 
         var order = await _db.Orders
             .AsNoTracking()
-            .Include(o => o.Items)
+            .Include(o => o.Items).ThenInclude(i => i.Product)
             .Include(o => o.DeliveryLocation)
             .FirstOrDefaultAsync(o => o.Id == id);
 
@@ -113,6 +115,7 @@ public class OrdersController : ControllerBase
     }
 
     [HttpPost("{id:int}/payment-receipt")]
+    [EnableRateLimiting("Uploads")]
     [Consumes("multipart/form-data")]
     [RequestSizeLimit(6 * 1024 * 1024)] // 5 MB file limit plus multipart overhead; the service enforces the exact limit.
     public async Task<IActionResult> UploadReceipt(int id, [FromForm] SubmitReceiptRequest request)
@@ -209,7 +212,7 @@ public class OrdersController : ControllerBase
     {
         var order = await _db.Orders
             .AsNoTracking()
-            .Include(o => o.Items)
+            .Include(o => o.Items).ThenInclude(i => i.Product)
             .Include(o => o.DeliveryLocation)
             .FirstOrDefaultAsync(o => o.Id == id);
 

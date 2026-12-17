@@ -1,22 +1,22 @@
-using Microsoft.AspNetCore.Hosting;
 using Microsoft.EntityFrameworkCore;
 using Rabbent.Api.Data;
 using Rabbent.Api.DTOs;
 using Rabbent.Api.Helpers;
 using Rabbent.Api.Middleware;
 using Rabbent.Api.Models;
+using Rabbent.Api.Services.Storage;
 
 namespace Rabbent.Api.Services;
 
 public class PaymentService : IPaymentService
 {
     private readonly AppDbContext _db;
-    private readonly IWebHostEnvironment _env;
+    private readonly IFileStorage _storage;
 
-    public PaymentService(AppDbContext db, IWebHostEnvironment env)
+    public PaymentService(AppDbContext db, IFileStorage storage)
     {
         _db = db;
-        _env = env;
+        _storage = storage;
     }
 
     public async Task<PaymentSettingsDto> GetPublicSettingsAsync()
@@ -67,23 +67,20 @@ public class PaymentService : IPaymentService
         if (order.PaymentStatus is not (PaymentStatuses.AwaitingReceipt or PaymentStatuses.AwaitingVerification or PaymentStatuses.Rejected))
             throw new ApiException(StatusCodes.Status409Conflict, "This payment no longer accepts a receipt.");
 
-        var receipt = await ReceiptFileValidator.ValidateAsync(file);
+        var receipt = await UploadFileValidator.ValidateAsync(file, "receipt", allowPdf: true);
         var cleanReference = PaymentRules.CleanReference(string.IsNullOrWhiteSpace(reference) ? order.PaymentReference : reference);
         if (transferredAt is null && order.PaymentSubmittedAt is null) throw new ApiException(StatusCodes.Status400BadRequest, "Transaction date/time is required.");
 
         var referenceKey = PaymentRules.ReferenceKey(order.PaymentMethod, cleanReference);
         await EnsureReferenceIsFreeAsync(order.Id, referenceKey);
 
-        var uploadsRoot = GetReceiptsRoot();
-        Directory.CreateDirectory(uploadsRoot);
         var storedName = $"{order.OrderNumber}-{Guid.NewGuid():N}{receipt.Extension}";
-        var newPath = Path.Combine(uploadsRoot, storedName);
         var previousName = order.PaymentReceiptPath;
 
         try
         {
-            await using (var stream = new FileStream(newPath, FileMode.CreateNew, FileAccess.Write, FileShare.None))
-                await file!.CopyToAsync(stream);
+            await using (var content = file!.OpenReadStream())
+                await _storage.SaveAsync(StorageArea.PaymentReceipts, storedName, content, receipt.ContentType);
 
             var oldStatus = order.PaymentStatus;
             order.PaymentReference = cleanReference;
@@ -106,13 +103,13 @@ public class PaymentService : IPaymentService
         catch
         {
             // The stored order still points at the previous receipt, so only the unused new file is removed.
-            TryDelete(newPath);
+            await TryDeleteAsync(storedName);
             throw;
         }
 
         // The replacement is committed; only now may the previous file go.
         if (!string.IsNullOrWhiteSpace(previousName))
-            TryDelete(Path.Combine(uploadsRoot, Path.GetFileName(previousName)));
+            await TryDeleteAsync(previousName);
 
         return DtoMapper.ToDto(order);
     }
@@ -123,10 +120,11 @@ public class PaymentService : IPaymentService
         if (order is null) throw new ApiException(StatusCodes.Status404NotFound, "Order not found.");
         if (!isAdmin && order.UserId != actorUserId) throw new ApiException(StatusCodes.Status403Forbidden, "You are not allowed to access this receipt.");
         if (string.IsNullOrWhiteSpace(order.PaymentReceiptPath)) throw new ApiException(StatusCodes.Status404NotFound, "No receipt has been uploaded for this order.");
-        var fullPath = Path.Combine(GetReceiptsRoot(), Path.GetFileName(order.PaymentReceiptPath));
-        if (!File.Exists(fullPath)) throw new ApiException(StatusCodes.Status404NotFound, "Receipt file was not found.");
-        var content = await File.ReadAllBytesAsync(fullPath);
-        return (content, string.IsNullOrWhiteSpace(order.PaymentReceiptContentType) ? "application/octet-stream" : order.PaymentReceiptContentType, order.PaymentReceiptOriginalName ?? Path.GetFileName(fullPath));
+        await using var stored = await _storage.OpenReadAsync(StorageArea.PaymentReceipts, order.PaymentReceiptPath)
+            ?? throw new ApiException(StatusCodes.Status404NotFound, "Receipt file was not found.");
+        using var content = new MemoryStream();
+        await stored.CopyToAsync(content);
+        return (content.ToArray(), string.IsNullOrWhiteSpace(order.PaymentReceiptContentType) ? "application/octet-stream" : order.PaymentReceiptContentType, order.PaymentReceiptOriginalName ?? order.PaymentReceiptPath);
     }
 
     public async Task<OrderDto> VerifyPaymentAsync(int adminUserId, string adminName, int orderId, string? notes)
@@ -228,18 +226,11 @@ public class PaymentService : IPaymentService
 
     private static string? Clean(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 
-    private static void TryDelete(string path)
+    private async Task TryDeleteAsync(string name)
     {
         // A leftover file is harmless; failing to remove one must not fail a committed payment change.
-        try { File.Delete(path); }
-        catch (IOException) { }
-        catch (UnauthorizedAccessException) { }
-    }
-
-    private string GetReceiptsRoot()
-    {
-        var root = Path.Combine(_env.ContentRootPath, "App_Data", "payment-receipts");
-        return root;
+        try { await _storage.DeleteAsync(StorageArea.PaymentReceipts, name); }
+        catch (Exception) { }
     }
 
     private static ManualPaymentMethodDto ToPublicDto(PaymentSetting s) => new()

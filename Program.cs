@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using System.Text;
 using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
@@ -6,9 +7,12 @@ using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi;
+using Rabbent.Api.Configuration;
 using Rabbent.Api.Data;
+using Rabbent.Api.Helpers;
 using Rabbent.Api.Middleware;
 using Rabbent.Api.Services;
+using Rabbent.Api.Services.Storage;
 
 var builder = WebApplication.CreateBuilder(args);
 builder.Logging.ClearProviders();
@@ -107,6 +111,18 @@ builder.Services
             ValidateLifetime = true,
             ClockSkew = TimeSpan.FromMinutes(1)
         };
+        options.Events = new JwtBearerEvents
+        {
+            // A disabled, deleted or demoted account loses access at once instead of when its token expires.
+            OnTokenValidated = async context =>
+            {
+                var db = context.HttpContext.RequestServices.GetRequiredService<AppDbContext>();
+                var role = context.Principal?.FindFirstValue(ClaimTypes.Role);
+                if (!int.TryParse(context.Principal?.FindFirstValue(ClaimTypes.NameIdentifier), out var userId)
+                    || !await db.Users.AnyAsync(u => u.Id == userId && u.IsActive && u.Role == role))
+                    context.Fail("The account is no longer active.");
+            }
+        };
     });
 
 builder.Services.AddAuthorization();
@@ -114,17 +130,31 @@ builder.Services.AddHttpContextAccessor();
 builder.Services.AddRateLimiter(options =>
 {
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
-    options.AddPolicy("Authentication", context => RateLimitPartition.GetFixedWindowLimiter(
-        context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
-        _ => new FixedWindowRateLimiterOptions
-        {
-            PermitLimit = 10,
-            Window = TimeSpan.FromMinutes(1),
-            QueueLimit = 0,
-            AutoReplenishment = true
-        }));
+    // Sign-in is limited by address. When customers sign in through Rabbent.Web, every request arrives from that
+    // server, which applies its own limit per customer, so raise RateLimits:Authentication there.
+    AddPerMinuteLimit("Authentication", 10, context => context.Connection.RemoteIpAddress?.ToString());
+    AddPerMinuteLimit("Uploads", 30, UserOrAddress);
+    AddPerMinuteLimit("Orders", 30, UserOrAddress);
+    AddPerMinuteLimit("Coupons", 20, UserOrAddress);
+    AddPerMinuteLimit("Geocoding", 30, UserOrAddress);
+
+    static string? UserOrAddress(HttpContext context) =>
+        context.User.FindFirstValue(ClaimTypes.NameIdentifier) ?? context.Connection.RemoteIpAddress?.ToString();
+
+    void AddPerMinuteLimit(string name, int defaultLimit, Func<HttpContext, string?> partition)
+    {
+        var limit = Math.Max(1, builder.Configuration.GetValue($"RateLimits:{name}", defaultLimit));
+        options.AddPolicy(name, context => RateLimitPartition.GetFixedWindowLimiter(partition(context) ?? "unknown",
+            _ => new FixedWindowRateLimiterOptions { PermitLimit = limit, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
+    }
 });
 
+builder.Services.Configure<WhatsAppOptions>(builder.Configuration.GetSection("WhatsApp"));
+builder.Services.Configure<MapOptions>(builder.Configuration.GetSection("Map"));
+builder.Services.AddFileStorage(builder.Configuration);
+builder.Services.AddHttpClient<IGeocodingService, GeoapifyGeocodingService>(client => client.Timeout = TimeSpan.FromSeconds(6))
+    .RemoveAllLoggers(); // The default request log would include the provider key.
+builder.Services.AddScoped<IProductImageService, ProductImageService>();
 builder.Services.AddScoped<IPasswordHasherService, PasswordHasherService>();
 builder.Services.AddScoped<IJwtTokenService, JwtTokenService>();
 builder.Services.AddScoped<ICurrentUserService, CurrentUserService>();
@@ -155,36 +185,58 @@ builder.Services.AddCors(options =>
 });
 
 var app = builder.Build();
+ReportConfiguration(app);
 
+app.UseMiddleware<SecurityHeadersMiddleware>();
 app.UseMiddleware<ErrorHandlingMiddleware>();
 
-app.UseSwagger();
-app.UseSwaggerUI(options =>
+if (app.Environment.IsProduction())
 {
-    options.SwaggerEndpoint("/swagger/v1/swagger.json", "RABBENT API v1");
-    options.RoutePrefix = "swagger";
-    options.DocumentTitle = "RABBENT API";
-});
+    app.UseHsts();
+    app.UseHttpsRedirection();
+}
+
+// The API description is a map for attackers, so production hides it unless it is switched on deliberately.
+if (app.Configuration.GetValue("Swagger:Enabled", !app.Environment.IsProduction()))
+{
+    app.UseSwagger();
+    app.UseSwaggerUI(options =>
+    {
+        options.SwaggerEndpoint("/swagger/v1/swagger.json", "RABBENT API v1");
+        options.RoutePrefix = "swagger";
+        options.DocumentTitle = "RABBENT API";
+    });
+}
 
 app.UseRouting();
 app.UseCors("Frontend");
-app.UseRateLimiter();
-
 app.UseStaticFiles();
 
 app.UseAuthentication();
+app.UseRateLimiter(); // After authentication, because most limits count per signed-in user.
 app.UseAuthorization();
 
 app.MapControllers();
 
-using (var scope = app.Services.CreateScope())
-{
-    var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-    await db.Database.MigrateAsync();
-
-    var hasher = scope.ServiceProvider.GetRequiredService<IPasswordHasherService>();
-    await DbSeeder.SeedAsync(db, hasher, app.Configuration);
-}
+await DatabaseStartup.PrepareAsync(app.Services, app.Configuration, app.Environment, app.Logger);
 
 app.Run();
+
+// Says in the log which optional features are off and why, without printing any secret.
+static void ReportConfiguration(WebApplication app)
+{
+    var whatsApp = app.Configuration["WhatsApp:SupportNumber"];
+    if (WhatsAppNumber.Normalize(whatsApp) is null)
+        app.Logger.LogWarning("WhatsApp support is hidden: WhatsApp:SupportNumber is {State}.",
+            string.IsNullOrWhiteSpace(whatsApp) ? "not set" : "not a valid international number");
+
+    var map = app.Configuration.GetSection("Map").Get<MapOptions>() ?? new MapOptions();
+    if (!map.TilesConfigured) app.Logger.LogWarning("The delivery map is off: set Map:TileUrl and Map:TileApiKey. Checkout uses the manual address form.");
+    if (!map.GeocodingConfigured) app.Logger.LogWarning("Map address lookup is off: Map:GeocodingApiKey is not set.");
+    if (app.Environment.IsProduction() && map.UsesPublicOpenStreetMap)
+        throw new InvalidOperationException("Map settings point to the public openstreetmap.org servers, which are not a production service. Use a map provider account.");
+
+    if (app.Environment.IsProduction() && (app.Configuration["Storage:Provider"] ?? StorageOptions.Local).Equals(StorageOptions.Local, StringComparison.OrdinalIgnoreCase))
+        app.Logger.LogWarning("Uploads are stored on this server's disk. Make sure Storage:LocalPath is persistent and backed up, or use Storage:Provider=AzureBlob.");
+}
 

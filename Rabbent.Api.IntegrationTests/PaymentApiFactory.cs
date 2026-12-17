@@ -26,14 +26,20 @@ public sealed class PaymentApiFactory : WebApplicationFactory<Program>, IAsyncLi
     public int AdminId { get; private set; }
     public string ContentRoot => _root;
 
+    /// <summary>Extra configuration and environment; set before the first request.</summary>
+    public Dictionary<string, string> Settings { get; } = [];
+    public string EnvironmentName { get; init; } = "Testing";
+    public string ConnectionString => _connection;
+
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
-        builder.UseEnvironment("Testing");
+        builder.UseEnvironment(EnvironmentName);
         builder.UseContentRoot(_root);
         builder.UseSetting("ConnectionStrings:DefaultConnection", _connection);
         builder.UseSetting("Jwt:Key", RandomSecret());
         builder.UseSetting("AdminSeed:Password", RandomSecret());
         builder.UseSetting("AdminSeed:Email", "admin@example.test");
+        foreach (var (key, value) in Settings) builder.UseSetting(key, value);
     }
 
     public async Task InitializeAsync()
@@ -53,7 +59,9 @@ public sealed class PaymentApiFactory : WebApplicationFactory<Program>, IAsyncLi
         await SetMethodAsync(PaymentMethods.Easypaisa, enabled: true);
     }
 
-    async Task IAsyncLifetime.DisposeAsync()
+    async Task IAsyncLifetime.DisposeAsync() => await CleanUpAsync();
+
+    public async Task CleanUpAsync()
     {
         await using (var db = CreateDb())
         {

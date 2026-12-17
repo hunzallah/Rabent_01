@@ -50,7 +50,7 @@ public class OrderService : IOrderService
 
         var location = await ResolveDeliveryLocationAsync(request.DeliveryLocationId, city);
         var (_, discount) = await ResolveCouponAsync(request.CouponCode, subtotal);
-        var deliveryFee = location?.DeliveryFee ?? 0;
+        var deliveryFee = location.DeliveryFee;
 
         return new OrderQuoteDto
         {
@@ -58,8 +58,9 @@ public class OrderService : IOrderService
             DeliveryFee = deliveryFee,
             DiscountAmount = discount,
             TotalAmount = subtotal + deliveryFee - discount,
-            DeliveryLocationId = location?.Id,
-            DeliveryLocationName = location?.Name
+            DeliveryLocationId = location.Id,
+            DeliveryLocationName = location.Name,
+            EstimatedDeliveryDays = location.EstimatedDeliveryDays
         };
     }
 
@@ -208,7 +209,7 @@ public class OrderService : IOrderService
 
             var location = await ResolveDeliveryLocationAsync(request.DeliveryLocationId, city);
             var (coupon, discountAmount) = await ResolveCouponAsync(request.CouponCode, subtotal);
-            var deliveryFee = location?.DeliveryFee ?? 0;
+            var deliveryFee = location.DeliveryFee;
 
             var total = subtotal + deliveryFee - discountAmount;
             if (request.ExpectedTotal.HasValue && request.ExpectedTotal.Value != total)
@@ -460,7 +461,11 @@ public class OrderService : IOrderService
         return Math.Round(subtotal, 2);
     }
 
-    private async Task<DeliveryLocation?> ResolveDeliveryLocationAsync(int? deliveryLocationId, string city)
+    /// <summary>
+    /// Finds the one active delivery area for an order. The charge always comes from that area, so an order is
+    /// refused rather than delivered for free when no area applies.
+    /// </summary>
+    private async Task<DeliveryLocation> ResolveDeliveryLocationAsync(int? deliveryLocationId, string city)
     {
         if (deliveryLocationId.HasValue)
         {
@@ -473,10 +478,13 @@ public class OrderService : IOrderService
         }
 
         var locations = await _db.DeliveryLocations.Where(d => d.IsActive).OrderBy(d => d.Id).ToListAsync();
-        var match = locations.FirstOrDefault(d => string.Equals(d.City.Trim(), city.Trim(), StringComparison.OrdinalIgnoreCase));
-        if (locations.Count > 0 && match is null)
-            throw new ApiException(StatusCodes.Status400BadRequest, "Delivery is not currently available in the address city.");
-        return match;
+        var matches = locations.Where(d => string.Equals(d.City.Trim(), city.Trim(), StringComparison.OrdinalIgnoreCase)).ToList();
+        return matches.Count switch
+        {
+            1 => matches[0],
+            0 => throw new ApiException(StatusCodes.Status400BadRequest, "Delivery is not currently available in the address city."),
+            _ => throw new ApiException(StatusCodes.Status400BadRequest, $"Choose your delivery area in {matches[0].City.Trim()} to see the delivery charge.")
+        };
     }
 
     private async Task<(Coupon? Coupon, decimal Discount)> ResolveCouponAsync(string? code, decimal subtotal)
@@ -563,7 +571,7 @@ public class OrderService : IOrderService
     {
         var order = await _db.Orders
             .AsNoTracking()
-            .Include(o => o.Items)
+            .Include(o => o.Items).ThenInclude(i => i.Product)
             .Include(o => o.DeliveryLocation)
             .FirstOrDefaultAsync(o => o.Id == orderId);
 

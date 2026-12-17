@@ -6,6 +6,7 @@ using Rabbent.Api.DTOs;
 using Rabbent.Api.Helpers;
 using Rabbent.Api.Middleware;
 using Rabbent.Api.Models;
+using Rabbent.Api.Services;
 
 namespace Rabbent.Api.Controllers;
 
@@ -14,10 +15,12 @@ namespace Rabbent.Api.Controllers;
 public class ProductsController : ControllerBase
 {
     private readonly AppDbContext _db;
+    private readonly IProductImageService _images;
 
-    public ProductsController(AppDbContext db)
+    public ProductsController(AppDbContext db, IProductImageService images)
     {
         _db = db;
+        _images = images;
     }
 
     [HttpGet]
@@ -89,7 +92,7 @@ public class ProductsController : ControllerBase
         };
 
         var page = Math.Max(1, query.Page);
-        var pageSize = Math.Clamp(query.PageSize, 1, 50);
+        var pageSize = Math.Clamp(query.PageSize, 1, isAdmin ? 200 : 50); // Admin pickers list the whole catalogue.
         var total = await productsQuery.CountAsync();
         var products = await productsQuery
             .Skip((page - 1) * pageSize)
@@ -111,6 +114,8 @@ public class ProductsController : ControllerBase
             .ThenInclude(v => v.Inventory)
             .Include(p => p.Reviews)
             .ThenInclude(r => r.User)
+            .Include(p => p.Images)
+            .AsSplitQuery()
             .FirstOrDefaultAsync(p => p.Id == id);
 
         if (product == null || (!User.IsInRole(Roles.Admin) && (!product.IsActive || product.Category?.IsActive != true)))
@@ -210,10 +215,10 @@ public class ProductsController : ControllerBase
             CategoryId = request.CategoryId,
             Price = request.Price,
             DiscountPrice = request.DiscountPrice,
-            ImageUrl = request.ImageUrl?.Trim(),
             IsActive = request.IsActive,
             Variants = variants
         };
+        ProductImageService.ApplyPrimaryUrl(product, request.ImageUrl);
 
         _db.Products.Add(product);
         await _db.SaveChangesAsync();
@@ -230,7 +235,7 @@ public class ProductsController : ControllerBase
             .Include(p => p.Category)
             .Include(p => p.Variants)
             .ThenInclude(v => v.Inventory)
-            .Include(p => p.Reviews)
+            .Include(p => p.Images)
             .FirstOrDefaultAsync(p => p.Id == id);
 
         if (product == null)
@@ -254,7 +259,7 @@ public class ProductsController : ControllerBase
         product.CategoryId = request.CategoryId;
         product.Price = request.Price;
         product.DiscountPrice = request.DiscountPrice;
-        product.ImageUrl = request.ImageUrl?.Trim();
+        ProductImageService.ApplyPrimaryUrl(product, request.ImageUrl);
         product.IsActive = request.IsActive;
         product.UpdatedAt = DateTime.UtcNow;
 
@@ -270,6 +275,7 @@ public class ProductsController : ControllerBase
     {
         var product = await _db.Products
             .Include(p => p.Variants)
+            .Include(p => p.Images)
             .FirstOrDefaultAsync(p => p.Id == id);
 
         if (product == null)
@@ -288,8 +294,10 @@ public class ProductsController : ControllerBase
             orderItem.ProductVariantId = null;
         }
 
+        var imageUrls = product.Images.Select(i => i.Url).Append(product.ImageUrl).ToList();
         _db.Products.Remove(product);
         await _db.SaveChangesAsync();
+        await _images.RemoveUnusedFilesAsync(imageUrls);
 
         return NoContent();
     }
@@ -302,6 +310,8 @@ public class ProductsController : ControllerBase
             .Include(p => p.Variants)
             .ThenInclude(v => v.Inventory)
             .Include(p => p.Reviews)
+            .Include(p => p.Images)
+            .AsSplitQuery()
             .FirstOrDefaultAsync(p => p.Id == id);
     }
 }

@@ -24,6 +24,10 @@ public class Order
     public int? DeliveryLocationId { get; set; }
     public DeliveryLocation? DeliveryLocation { get; set; }
 
+    /// <summary>The area name when the order was placed, kept after the area is renamed or deleted.</summary>
+    [MaxLength(120)]
+    public string? DeliveryLocationName { get; set; }
+
     [MaxLength(120)]
     public string ShippingFullName { get; set; } = string.Empty;
 

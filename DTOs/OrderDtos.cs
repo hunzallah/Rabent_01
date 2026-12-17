@@ -106,6 +106,7 @@ public class OrderQuoteDto
     public decimal TotalAmount { get; set; }
     public int? DeliveryLocationId { get; set; }
     public string? DeliveryLocationName { get; set; }
+    public int? EstimatedDeliveryDays { get; set; }
 }
 
 public class SubmitReceiptRequest
@@ -124,6 +125,8 @@ public class OrderItemDto
     public string Size { get; set; } = string.Empty;
     public string Color { get; set; } = string.Empty;
     public string Sku { get; set; } = string.Empty;
+    /// <summary>Current main picture of the product; null once the product is deleted.</summary>
+    public string? ImageUrl { get; set; }
     public decimal UnitPrice { get; set; }
     public int Quantity { get; set; }
     public decimal LineTotal { get; set; }
