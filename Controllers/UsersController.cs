@@ -178,6 +178,12 @@ public class UsersController : ControllerBase
             order.AddressId = null;
         }
 
+        // Payment history keeps the recorded actor name; only the link to the deleted account is cleared.
+        foreach (var order in await _db.Orders.Where(o => o.PaymentVerifiedByUserId == id).ToListAsync())
+            order.PaymentVerifiedByUserId = null;
+        await _db.OrderPaymentAudits.Where(a => a.ActorUserId == id)
+            .ExecuteUpdateAsync(update => update.SetProperty(a => a.ActorUserId, (int?)null));
+
         _db.Users.Remove(user);
         await _db.SaveChangesAsync();
         await transaction.CommitAsync();

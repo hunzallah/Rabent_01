@@ -1,0 +1,16 @@
+@if (Method is { IsEnabled: true })
+{
+    <div class="rb-transfer">
+        <strong>@Method.PaymentMethod account</strong>
+        <p><span>Account holder</span><strong>@Method.AccountHolderName</strong></p>
+        <p><span>Account number</span><strong>@Method.AccountNumber</strong></p>
+        @if (Amount.HasValue) { <p><span>Amount to transfer</span><strong id="transfer-amount">@PaymentDisplay.Money(Amount.Value)</strong></p> }
+        else { <p><span>Amount to transfer</span><span>Enter your delivery city first</span></p> }
+        @if (!string.IsNullOrWhiteSpace(Method.Instructions)) { <div class="rb-text-muted rb-transfer__note">@Method.Instructions</div> }
+    </div>
+}
+
+@code {
+    [Parameter] public ManualPaymentMethod? Method { get; set; }
+    [Parameter] public decimal? Amount { get; set; }
+}

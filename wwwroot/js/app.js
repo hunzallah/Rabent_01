@@ -232,6 +232,18 @@
         return '<span class="status-pill" data-status="' + escapeHtml(status) + '">' + escapeHtml(status) + "</span>";
     }
 
+    function paymentLabel(status) {
+        return {
+            AwaitingCollection: "Cash due on delivery",
+            Collected: "Cash collected",
+            AwaitingReceipt: "Receipt needed",
+            AwaitingVerification: "Receipt under review",
+            Verified: "Payment verified",
+            Rejected: "Payment rejected",
+            Cancelled: "Not charged"
+        }[status] || status || "-";
+    }
+
     function placeholderImage() {
         return PLACEHOLDER;
     }
@@ -454,6 +466,7 @@
         formatDateTime: formatDateTime,
         stars: stars,
         statusPill: statusPill,
+        paymentLabel: paymentLabel,
         productCard: productCard,
         skeletonCards: skeletonCards,
         renderPager: renderPager,

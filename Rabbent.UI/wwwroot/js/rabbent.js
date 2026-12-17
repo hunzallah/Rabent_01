@@ -21,6 +21,18 @@
         document.body.classList.toggle("rb-scroll-locked", Boolean(locked));
     };
 
+    // datetime-local values carry no time zone, so they are converted here, in the customer's own zone.
+    rabbent.localInputToUtc = function (value) {
+        const date = value ? new Date(value) : null;
+        return date && !isNaN(date.getTime()) ? date.toISOString() : null;
+    };
+
+    rabbent.utcToLocalInput = function (value) {
+        const date = value ? new Date(value) : null;
+        if (!date || isNaN(date.getTime())) return null;
+        return new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+    };
+
     rabbent.openReceipt = function (base64, contentType, fileName, preview) {
         const binary = atob(base64);
         const bytes = new Uint8Array(binary.length);

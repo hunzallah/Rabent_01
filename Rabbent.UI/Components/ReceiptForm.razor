@@ -1,0 +1,60 @@
+@inject IApiClient Api
+@inject IJSRuntime JS
+
+<section class="rb-card rb-form rb-receipt-form" aria-labelledby="receipt-form-title">
+    <h2 id="receipt-form-title">@(Order.HasPaymentReceipt ? "Replace your receipt" : "Submit your receipt")</h2>
+    <TransferAccount Method="_method" Amount="Order.TotalAmount" />
+    <div class="rb-field"><label for="receipt-reference">Transaction reference</label><input id="receipt-reference" class="rb-input" @bind="_reference" maxlength="80" /></div>
+    <div class="rb-field"><label for="receipt-time">Transfer date/time</label><input id="receipt-time" class="rb-input" type="datetime-local" value="@_transferLocal" @onchange="e => _transferLocal = e.Value?.ToString()" /></div>
+    <div class="rb-field"><label for="receipt-file">Receipt (JPG, PNG, WEBP or PDF, max 5 MB)</label><InputFile id="receipt-file" OnChange="e => _file = e.File" accept="@ReceiptUpload.Accept" /></div>
+    @if (_error is not null) { <ErrorMessage Title="Receipt not submitted" Message="@_error" /> }
+    <button type="button" class="rb-btn rb-btn--primary" @onclick="SubmitAsync" disabled="@_sending">@(_sending ? "Uploading..." : "Submit receipt")</button>
+</section>
+
+@code {
+    [Parameter, EditorRequired] public OrderDetails Order { get; set; } = null!;
+    [Parameter] public EventCallback<OrderDetails> OnSubmitted { get; set; }
+
+    private ManualPaymentMethod? _method;
+    private IBrowserFile? _file;
+    private string? _reference;
+    private string? _transferLocal;
+    private string? _error;
+    private bool _sending;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _reference = Order.PaymentReference;
+        try
+        {
+            var settings = await Api.GetAsync<PaymentSettingsData>("api/payments/manual-methods");
+            _method = settings?.Methods.FirstOrDefault(x => x.PaymentMethod == Order.PaymentMethod);
+        }
+        catch (Exception) { /* The form still works without the account reminder. */ }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender || Order.PaymentSubmittedAt is null) return;
+        // The browser knows the customer's time zone; a web server does not.
+        _transferLocal = await JS.InvokeAsync<string?>("rabbent.utcToLocalInput", DateTime.SpecifyKind(Order.PaymentSubmittedAt.Value, DateTimeKind.Utc));
+        StateHasChanged();
+    }
+
+    private async Task SubmitAsync()
+    {
+        _error = null;
+        if (string.IsNullOrWhiteSpace(_reference)) { _error = "Enter the transaction reference."; return; }
+        if (ReceiptUpload.Check(_file) is { } problem) { _error = problem; return; }
+        _sending = true;
+        try
+        {
+            var transferredAt = await JS.InvokeAsync<DateTime?>("rabbent.localInputToUtc", _transferLocal);
+            if (transferredAt is null) { _error = "Select the transfer date and time."; return; }
+            var updated = await ReceiptUpload.SendAsync(Api, Order.Id, _file!, _reference.Trim(), transferredAt);
+            if (updated is not null) await OnSubmitted.InvokeAsync(updated);
+        }
+        catch (Exception ex) { _error = ex is ApiException ? ex.Message : "The upload did not finish. Your order is safe; please try again."; }
+        finally { _sending = false; }
+    }
+}

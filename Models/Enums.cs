@@ -47,8 +47,16 @@ public static class PaymentMethods
 
 public static class PaymentStatuses
 {
+    /// <summary>COD: cash is due on delivery.</summary>
     public const string AwaitingCollection = "AwaitingCollection";
+    /// <summary>COD: the order was delivered and the cash collected.</summary>
+    public const string Collected = "Collected";
+    /// <summary>Manual transfer: the order exists but no receipt has been stored yet.</summary>
+    public const string AwaitingReceipt = "AwaitingReceipt";
+    /// <summary>Manual transfer: a receipt is stored and waits for an administrator.</summary>
     public const string AwaitingVerification = "AwaitingVerification";
     public const string Verified = "Verified";
     public const string Rejected = "Rejected";
+    /// <summary>The order was cancelled before any payment was confirmed.</summary>
+    public const string Cancelled = "Cancelled";
 }

@@ -28,17 +28,19 @@ public class AdminController : ControllerBase
         var monthStart = new DateTime(now.Year, now.Month, 1, 0, 0, 0, DateTimeKind.Utc);
 
         var orders = _db.Orders.AsNoTracking();
-        var nonCancelled = orders.Where(o => o.Status != OrderStatus.Cancelled);
+        // Revenue counts received money only, dated by when it was received.
+        var received = orders.Where(PaymentRules.IsReceived)
+            .Select(o => new { o.TotalAmount, ReceivedAt = o.PaymentCollectedAt ?? o.PaymentVerifiedAt ?? o.CreatedAt });
 
-        var totalRevenue = await nonCancelled.SumAsync(o => (decimal?)o.TotalAmount) ?? 0;
-        var todayRevenue = await nonCancelled
-            .Where(o => o.CreatedAt >= todayStart)
+        var totalRevenue = await received.SumAsync(o => (decimal?)o.TotalAmount) ?? 0;
+        var todayRevenue = await received
+            .Where(o => o.ReceivedAt >= todayStart)
             .SumAsync(o => (decimal?)o.TotalAmount) ?? 0;
-        var monthRevenue = await nonCancelled
-            .Where(o => o.CreatedAt >= monthStart)
+        var monthRevenue = await received
+            .Where(o => o.ReceivedAt >= monthStart)
             .SumAsync(o => (decimal?)o.TotalAmount) ?? 0;
 
-        var nonCancelledCount = await nonCancelled.CountAsync();
+        var receivedCount = await received.CountAsync();
 
         var statusCounts = await orders
             .GroupBy(o => o.Status)
@@ -54,15 +56,14 @@ public class AdminController : ControllerBase
             .ToListAsync();
 
         var weekStart = todayStart.AddDays(-6);
-        var weekOrders = await nonCancelled
-            .Where(o => o.CreatedAt >= weekStart)
-            .Select(o => new { o.CreatedAt, o.TotalAmount })
+        var weekOrders = await received
+            .Where(o => o.ReceivedAt >= weekStart)
             .ToListAsync();
 
         var revenueLast7Days = Enumerable.Range(0, 7).Select(offset =>
         {
             var date = weekStart.AddDays(offset);
-            var dayOrders = weekOrders.Where(o => o.CreatedAt.Date == date).ToList();
+            var dayOrders = weekOrders.Where(o => o.ReceivedAt.Date == date).ToList();
             return new RevenuePointDto
             {
                 Date = date,
@@ -83,7 +84,7 @@ public class AdminController : ControllerBase
             TotalRevenue = Math.Round(totalRevenue, 2),
             TodayRevenue = Math.Round(todayRevenue, 2),
             MonthRevenue = Math.Round(monthRevenue, 2),
-            AverageOrderValue = nonCancelledCount == 0 ? 0 : Math.Round(totalRevenue / nonCancelledCount, 2),
+            AverageOrderValue = receivedCount == 0 ? 0 : Math.Round(totalRevenue / receivedCount, 2),
             LowStockVariants = await _db.Inventories.CountAsync(i => i.Quantity <= i.LowStockThreshold),
             RecentOrders = recentOrders.Select(DtoMapper.ToSummaryDto).ToList(),
             OrdersByStatus = Enum.GetNames<OrderStatus>().Select(name =>
@@ -111,29 +112,30 @@ public class AdminController : ControllerBase
         var rangeStart = todayStart.AddDays(-(days - 1));
 
         var allOrders = _db.Orders.AsNoTracking();
-        var nonCancelled = allOrders.Where(o => o.Status != OrderStatus.Cancelled);
+        // Revenue counts received money only, dated by when it was received.
+        var received = allOrders.Where(PaymentRules.IsReceived)
+            .Select(o => new { o.TotalAmount, ReceivedAt = o.PaymentCollectedAt ?? o.PaymentVerifiedAt ?? o.CreatedAt });
 
-        var totalRevenue = await nonCancelled.SumAsync(o => (decimal?)o.TotalAmount) ?? 0;
-        var todayRevenue = await nonCancelled
-            .Where(o => o.CreatedAt >= todayStart)
+        var totalRevenue = await received.SumAsync(o => (decimal?)o.TotalAmount) ?? 0;
+        var todayRevenue = await received
+            .Where(o => o.ReceivedAt >= todayStart)
             .SumAsync(o => (decimal?)o.TotalAmount) ?? 0;
-        var monthRevenue = await nonCancelled
-            .Where(o => o.CreatedAt >= monthStart)
+        var monthRevenue = await received
+            .Where(o => o.ReceivedAt >= monthStart)
             .SumAsync(o => (decimal?)o.TotalAmount) ?? 0;
 
         var totalOrders = await allOrders.CountAsync();
         var cancelledOrders = await allOrders.CountAsync(o => o.Status == OrderStatus.Cancelled);
-        var nonCancelledCount = await nonCancelled.CountAsync();
+        var receivedCount = await received.CountAsync();
 
-        var rangeOrders = await nonCancelled
-            .Where(o => o.CreatedAt >= rangeStart)
-            .Select(o => new { o.CreatedAt, o.TotalAmount })
+        var rangeOrders = await received
+            .Where(o => o.ReceivedAt >= rangeStart)
             .ToListAsync();
 
         var dailyRevenue = Enumerable.Range(0, days).Select(offset =>
         {
             var date = rangeStart.AddDays(offset);
-            var dayOrders = rangeOrders.Where(o => o.CreatedAt.Date == date).ToList();
+            var dayOrders = rangeOrders.Where(o => o.ReceivedAt.Date == date).ToList();
             return new RevenuePointDto
             {
                 Date = date,
@@ -149,7 +151,7 @@ public class AdminController : ControllerBase
             MonthRevenue = Math.Round(monthRevenue, 2),
             TotalOrders = totalOrders,
             CancelledOrders = cancelledOrders,
-            AverageOrderValue = nonCancelledCount == 0 ? 0 : Math.Round(totalRevenue / nonCancelledCount, 2),
+            AverageOrderValue = receivedCount == 0 ? 0 : Math.Round(totalRevenue / receivedCount, 2),
             DailyRevenue = dailyRevenue
         });
     }

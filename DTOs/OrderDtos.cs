@@ -55,6 +55,9 @@ public class CheckoutRequest : IValidatableObject
 
     public DateTime? PaymentTransferredAt { get; set; }
 
+    /// <summary>Total shown to the customer by the quote endpoint. Checkout is refused if the real total differs.</summary>
+    public decimal? ExpectedTotal { get; set; }
+
     [MaxLength(600)]
     public string? Notes { get; set; }
 
@@ -79,6 +82,37 @@ public class CheckoutRequest : IValidatableObject
                 yield return new ValidationResult("Transaction date and time is required for manual transfers.", [nameof(PaymentTransferredAt)]);
         }
     }
+}
+
+public class OrderQuoteRequest
+{
+    [Range(1, int.MaxValue)]
+    public int? AddressId { get; set; }
+
+    [MaxLength(100)]
+    public string? City { get; set; }
+
+    public int? DeliveryLocationId { get; set; }
+
+    [MaxLength(40)]
+    public string? CouponCode { get; set; }
+}
+
+public class OrderQuoteDto
+{
+    public decimal Subtotal { get; set; }
+    public decimal DeliveryFee { get; set; }
+    public decimal DiscountAmount { get; set; }
+    public decimal TotalAmount { get; set; }
+    public int? DeliveryLocationId { get; set; }
+    public string? DeliveryLocationName { get; set; }
+}
+
+public class SubmitReceiptRequest
+{
+    public IFormFile? Receipt { get; set; }
+    public string? PaymentReference { get; set; }
+    public DateTime? PaymentTransferredAt { get; set; }
 }
 
 public class OrderItemDto
@@ -109,6 +143,7 @@ public class OrderDto
     public DateTime? PaymentSubmittedAt { get; set; }
     public DateTime? PaymentVerifiedAt { get; set; }
     public DateTime? PaymentRejectedAt { get; set; }
+    public DateTime? PaymentCollectedAt { get; set; }
     public string? PaymentVerifiedByName { get; set; }
     public string? PaymentRejectionReason { get; set; }
     public bool HasPaymentReceipt { get; set; }
@@ -145,6 +180,8 @@ public class OrderSummaryDto
     public string Status { get; set; } = string.Empty;
     public string PaymentMethod { get; set; } = string.Empty;
     public string PaymentStatus { get; set; } = string.Empty;
+    public string? PaymentRejectionReason { get; set; }
+    public bool HasPaymentReceipt { get; set; }
     public decimal TotalAmount { get; set; }
     public int ItemCount { get; set; }
     public DateTime CreatedAt { get; set; }

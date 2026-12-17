@@ -16,24 +16,27 @@ else if (_error is not null) { <ErrorMessage Title="Checkout unavailable" Messag
 else if (_cart is null || _cart.Items.Count == 0) { <EmptyState Title="Your bag is empty" Description="Add a piece before you check out."><a class="rb-btn rb-btn--primary" href="/shop">Shop the collection</a></EmptyState> }
 else
 {
-    @if (_notice is not null) { <ErrorMessage Title="Please review checkout" Message="@_notice" /> }
     <EditForm Model="_model" OnValidSubmit="PlaceOrderAsync" class="rb-checkout-grid">
         <DataAnnotationsValidator /><FormValidationSummary />
         <section class="rb-card"><h2>Delivery details</h2>
-            @if (_addresses.Count > 0) { <div class="rb-field"><label for="saved-address">Saved address</label><InputSelect id="saved-address" class="rb-select" @bind-Value="_model.AddressId"><option value="">Enter a new address</option>@foreach (var address in _addresses) { <option value="@address.Id">@address.Label Â· @address.AddressLine1, @address.City@(address.IsDefault ? " Â· Default" : "")</option> }</InputSelect></div> }
+            @if (_addresses.Count > 0) { <div class="rb-field"><label for="saved-address">Saved address</label><InputSelect id="saved-address" class="rb-select" @bind-Value="_model.AddressId" @bind-Value:after="RefreshQuoteAsync"><option value="">Enter a new address</option>@foreach (var address in _addresses) { <option value="@address.Id">@address.Label · @address.AddressLine1, @address.City@(address.IsDefault ? " · Default" : "")</option> }</InputSelect></div> }
             @if (!_model.AddressId.HasValue)
             {
-                <div class="rb-form rb-form--two-col"><div class="rb-field"><label>Full name</label><InputText class="rb-input" @bind-Value="_model.FullName" autocomplete="name" /></div><div class="rb-field"><label>Phone</label><InputText class="rb-input" @bind-Value="_model.Phone" autocomplete="tel" /></div><div class="rb-field rb-field--wide"><label>Address</label><InputText class="rb-input" @bind-Value="_model.AddressLine1" autocomplete="street-address" /></div><div class="rb-field rb-field--wide"><label>Apartment or landmark <span class="rb-text-muted">(optional)</span></label><InputText class="rb-input" @bind-Value="_model.AddressLine2" /></div><div class="rb-field"><label>City</label><InputText class="rb-input" @bind-Value="_model.City" autocomplete="address-level2" /></div><div class="rb-field"><label>State / province</label><InputText class="rb-input" @bind-Value="_model.State" /></div><div class="rb-field"><label>Postal code</label><InputText class="rb-input" @bind-Value="_model.PostalCode" autocomplete="postal-code" /></div><div class="rb-field"><label>Country</label><InputText class="rb-input" @bind-Value="_model.Country" /></div></div>
+                <div class="rb-form rb-form--two-col"><div class="rb-field"><label>Full name</label><InputText class="rb-input" @bind-Value="_model.FullName" autocomplete="name" /></div><div class="rb-field"><label>Phone</label><InputText class="rb-input" @bind-Value="_model.Phone" autocomplete="tel" /></div><div class="rb-field rb-field--wide"><label>Address</label><InputText class="rb-input" @bind-Value="_model.AddressLine1" autocomplete="street-address" /></div><div class="rb-field rb-field--wide"><label>Apartment or landmark <span class="rb-text-muted">(optional)</span></label><InputText class="rb-input" @bind-Value="_model.AddressLine2" /></div><div class="rb-field"><label>City</label><InputText class="rb-input" @bind-Value="_model.City" @bind-Value:after="RefreshQuoteAsync" autocomplete="address-level2" /></div><div class="rb-field"><label>State / province</label><InputText class="rb-input" @bind-Value="_model.State" /></div><div class="rb-field"><label>Postal code</label><InputText class="rb-input" @bind-Value="_model.PostalCode" autocomplete="postal-code" /></div><div class="rb-field"><label>Country</label><InputText class="rb-input" @bind-Value="_model.Country" /></div></div>
                 <div class="rb-map-tools"><span class="rb-text-muted">Pin your delivery location</span><button type="button" class="rb-btn rb-btn--ghost rb-btn--small" @onclick="UseMyLocationAsync" disabled="@_mapBusy">@(_mapBusy ? "Finding location..." : "Use my location")</button></div>
                 <div id="rabbent-delivery-map" class="rb-delivery-map" role="application" aria-label="Google map for delivery location"></div>
                 <p class="rb-text-muted" role="status">@_mapMessage</p>
                 <label class="rb-check"><InputCheckbox @bind-Value="_model.SaveAddress" /> Save this address to my account</label>
             }
-            @if (_locations.Count > 0) { <div class="rb-field"><label for="delivery-location">Delivery area</label><InputSelect id="delivery-location" class="rb-select" @bind-Value="_model.DeliveryLocationId"><option value="">Use address city</option>@foreach (var location in _locations) { <option value="@location.Id">@location.City Â· Rs @location.DeliveryFee.ToString("N0") Â· @location.EstimatedDeliveryDays days</option> }</InputSelect></div> }
+            @if (_locations.Count > 0) { <div class="rb-field"><label for="delivery-location">Delivery area</label><InputSelect id="delivery-location" class="rb-select" @bind-Value="_model.DeliveryLocationId" @bind-Value:after="RefreshQuoteAsync"><option value="">Use address city</option>@foreach (var location in _locations) { <option value="@location.Id">@location.City · Rs @location.DeliveryFee.ToString("N0") · @location.EstimatedDeliveryDays days</option> }</InputSelect></div> }
             <div class="rb-field"><label>Delivery note <span class="rb-text-muted">(optional)</span></label><InputTextArea class="rb-textarea" @bind-Value="_model.Notes" maxlength="600" /></div>
         </section>
-        <aside class="rb-card rb-order-summary"><h2>Order summary</h2>@foreach (var line in _cart.Items) { <p><span>@line.ProductName Â· @line.Quantity</span><strong>Rs @line.LineTotal.ToString("N0")</strong></p> }<hr /><p><span>Subtotal</span><strong>Rs @_cart.Subtotal.ToString("N0")</strong></p>
-            <div class="rb-coupon-row"><InputText class="rb-input" @bind-Value="_model.CouponCode" placeholder="Coupon code" maxlength="40" /><button type="button" class="rb-btn rb-btn--ghost rb-btn--small" @onclick="ValidateCouponAsync">Apply</button></div>
+        <aside class="rb-card rb-order-summary"><h2>Order summary</h2>@foreach (var line in _cart.Items) { <p><span>@line.ProductName · @line.Quantity</span><strong>Rs @line.LineTotal.ToString("N0")</strong></p> }<hr /><p><span>Subtotal</span><strong>@PaymentDisplay.Money(_quote?.Subtotal ?? _cart.Subtotal)</strong></p>
+            <p><span>Delivery</span>@if (_quote is null) { <span>Calculated from your city</span> } else { <strong>@(_quote.DeliveryFee == 0 ? "Free" : PaymentDisplay.Money(_quote.DeliveryFee))</strong> }</p>
+            @if (_quote is { DiscountAmount: > 0 }) { <p><span>Discount</span><strong>− @PaymentDisplay.Money(_quote.DiscountAmount)</strong></p> }
+            <p><strong>Total</strong><strong id="checkout-total">@(_quote is null ? "-" : PaymentDisplay.Money(_quote.TotalAmount))</strong></p>
+            @if (_quoteError is not null) { <p class="rb-text-muted" role="status">@_quoteError</p> }
+            <div class="rb-coupon-row"><InputText class="rb-input" @bind-Value="_couponInput" placeholder="Coupon code" maxlength="40" /><button type="button" class="rb-btn rb-btn--ghost rb-btn--small" @onclick="ValidateCouponAsync">Apply</button></div>
             @if (_coupon is not null) { <p class="rb-feedback" role="status">@_coupon.Message</p> }
             <div class="rb-field"><label>Payment method</label>
                 <label class="rb-check"><input type="radio" name="pm" checked="@(_model.PaymentMethod == "COD")" @onchange='@(() => SetPayment("COD"))' /> Cash on delivery (pay when delivered)</label>
@@ -43,20 +46,14 @@ else
             </div>
             @if (_selectedMethod is not null && !string.Equals(_selectedMethod.PaymentMethod, "COD", StringComparison.OrdinalIgnoreCase))
             {
-                <div class="rb-card rb-card--subtle">
-                    <p><strong>@_selectedMethod.PaymentMethod account</strong></p>
-                    <p>Account holder: @(_selectedMethod.AccountHolderName ?? "Not configured")</p>
-                    <p>Account number: @(_selectedMethod.AccountNumber ?? "Not configured")</p>
-                    @if (!string.IsNullOrWhiteSpace(_selectedMethod.Instructions)) { <p class="rb-text-muted">@_selectedMethod.Instructions</p> }
-                    <p><strong>Amount to transfer:</strong> Rs @PayableAmount().ToString("N0")</p>
-                    <p class="rb-text-muted">Transfer the exact amount, then enter the wallet reference and upload your receipt screenshot/PDF. Your order will be marked <strong>Awaiting Verification</strong> until an admin confirms the payment.</p>
-                </div>
-                <div class="rb-field"><label>Transaction reference</label><InputText class="rb-input" @bind-Value="_model.PaymentReference" maxlength="80" /></div>
-                <div class="rb-field"><label>Transfer date/time</label><input class="rb-input" type="datetime-local" value="@_transferLocal" @onchange="OnTransferChanged" /></div>
-                <div class="rb-field"><label>Receipt (JPG/PNG/WEBP/PDF, max 5 MB)</label><InputFile OnChange="OnReceiptSelected" accept=".jpg,.jpeg,.png,.webp,.pdf,image/jpeg,image/png,image/webp,application/pdf" /></div>
-                @if (_receiptName is not null) { <p class="rb-text-muted">Selected: @_receiptName</p> }
+                <TransferAccount Method="_selectedMethod" Amount="_quote?.TotalAmount" />
+                <p class="rb-text-muted">Transfer the exact amount first. Your order is confirmed after we check your receipt.</p>
+                <div class="rb-field"><label for="payment-reference">Transaction reference</label><InputText id="payment-reference" class="rb-input" @bind-Value="_model.PaymentReference" maxlength="80" /></div>
+                <div class="rb-field"><label for="payment-time">Transfer date/time</label><input id="payment-time" class="rb-input" type="datetime-local" value="@_transferLocal" @onchange="e => _transferLocal = e.Value?.ToString()" /></div>
+                <div class="rb-field"><label for="payment-receipt">Receipt (JPG, PNG, WEBP or PDF, max 5 MB)</label><InputFile id="payment-receipt" OnChange="e => _receiptFile = e.File" accept="@ReceiptUpload.Accept" /></div>
             }
-            <button type="submit" class="rb-btn rb-btn--primary" disabled="@_submitting">@(_submitting ? "Placing order..." : (_model.PaymentMethod == "COD" ? "Place order" : "Place order & submit payment proof"))</button>
+            @if (_notice is not null) { <ErrorMessage Title="Please review checkout" Message="@_notice" /> }
+            <button type="submit" class="rb-btn rb-btn--primary" disabled="@_submitting">@(_submitting ? "Placing order..." : (_model.PaymentMethod == "COD" ? "Place order" : "Place order & submit receipt"))</button>
         </aside>
     </EditForm>
 }
@@ -69,6 +66,10 @@ else
     private List<ManualPaymentMethod> _paymentMethods = [];
     private ManualPaymentMethod? _selectedMethod;
     private CouponCheck? _coupon;
+    private string? _couponInput;
+    private OrderQuote? _quote;
+    private string? _quoteError;
+    private int _quoteVersion;
     private bool _busy = true;
     private bool _submitting;
     private string? _error;
@@ -79,7 +80,6 @@ else
     private bool _mapBusy;
     private string _mapMessage = "Map support is optional. Enter your address manually if the map is unavailable.";
     private IBrowserFile? _receiptFile;
-    private string? _receiptName;
     private string? _transferLocal;
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
@@ -107,6 +107,7 @@ else
             await Task.WhenAll(tasks);
             var defaultAddress = _addresses.FirstOrDefault(x => x.IsDefault);
             if (defaultAddress is not null) _model.AddressId = defaultAddress.Id;
+            await RefreshQuoteAsync();
         }
         catch (Exception ex) { _error = ex is ApiException ? ex.Message : "Please try again."; }
         finally { _busy = false; }
@@ -118,16 +119,47 @@ else
     private async Task LoadPaymentMethodsAsync() { var settings = await Api.GetAsync<PaymentSettingsData>("api/payments/manual-methods"); _paymentMethods = settings?.Methods ?? []; _selectedMethod = _paymentMethods.FirstOrDefault(x => x.PaymentMethod == _model.PaymentMethod); }
 
     private void SetPayment(string method) { _model.PaymentMethod = method; _selectedMethod = _paymentMethods.FirstOrDefault(x => x.PaymentMethod == method); _notice = null; }
-    private decimal PayableAmount() => Math.Max(0, (_cart?.Subtotal ?? 0m) + (SelectedDeliveryFee()) - (_coupon?.DiscountAmount ?? 0m));
-    private decimal SelectedDeliveryFee() { if (_model.DeliveryLocationId.HasValue) return _locations.FirstOrDefault(x => x.Id == _model.DeliveryLocationId.Value)?.DeliveryFee ?? 0m; return 0m; }
-    private void OnTransferChanged(ChangeEventArgs e) { _transferLocal = e.Value?.ToString(); if (DateTime.TryParse(_transferLocal, out var dt)) _model.PaymentTransferredAt = DateTime.SpecifyKind(dt, DateTimeKind.Local).ToUniversalTime(); else _model.PaymentTransferredAt = null; }
-    private void OnReceiptSelected(InputFileChangeEventArgs e) { _receiptFile = e.File; _receiptName = e.File?.Name; }
+
+    /// <summary>Every amount on this page comes from the server; nothing is added up here.</summary>
+    private async Task RefreshQuoteAsync()
+    {
+        var version = ++_quoteVersion;
+        OrderQuote? quote = null;
+        string? error = null;
+        if (_cart is null || _cart.Items.Count == 0) return;
+        if (!_model.AddressId.HasValue && string.IsNullOrWhiteSpace(_model.City)) error = "Enter your city to see delivery and the total.";
+        else
+        {
+            try
+            {
+                quote = await Api.PostAsync<OrderQuoteRequestData, OrderQuote>("api/orders/quote", new OrderQuoteRequestData
+                {
+                    AddressId = _model.AddressId, City = _model.City, DeliveryLocationId = _model.DeliveryLocationId, CouponCode = _model.CouponCode
+                });
+            }
+            catch (Exception ex) { error = ex is ApiException ? ex.Message : "The total could not be calculated. Please try again."; }
+        }
+        if (version != _quoteVersion) return; // A newer request already replaced this one.
+        _quote = quote;
+        _quoteError = error;
+    }
 
     private async Task ValidateCouponAsync()
     {
-        if (string.IsNullOrWhiteSpace(_model.CouponCode)) { _notice = "Enter a coupon code first."; return; }
-        try { _coupon = await Api.PostAsync<object, CouponCheck>("api/coupons/validate", new { code = _model.CouponCode, orderAmount = _cart?.Subtotal ?? 0 }); }
-        catch (Exception ex) { _notice = ex is ApiException ? ex.Message : "Could not validate this code."; }
+        _notice = null;
+        _model.CouponCode = null;
+        _coupon = null;
+        var code = _couponInput?.Trim();
+        if (!string.IsNullOrWhiteSpace(code))
+        {
+            try
+            {
+                _coupon = await Api.PostAsync<object, CouponCheck>("api/coupons/validate", new { code, orderAmount = _cart?.Subtotal ?? 0 });
+                if (_coupon is { IsValid: true }) _model.CouponCode = code;
+            }
+            catch (Exception ex) { _notice = ex is ApiException ? ex.Message : "Could not validate this code."; }
+        }
+        await RefreshQuoteAsync();
     }
 
     private async Task PlaceOrderAsync()
@@ -137,29 +169,49 @@ else
             _notice = "Enter your name, phone, street address, and city, or choose a saved address.";
             return;
         }
-        if (!string.Equals(_model.PaymentMethod, "COD", StringComparison.OrdinalIgnoreCase))
+        if (!string.Equals(_couponInput?.Trim() ?? string.Empty, _model.CouponCode ?? string.Empty, StringComparison.OrdinalIgnoreCase))
+        {
+            _notice = "Apply or clear the coupon code before placing the order.";
+            return;
+        }
+        var isTransfer = PaymentDisplay.IsTransfer(_model.PaymentMethod);
+        if (isTransfer)
         {
             if (string.IsNullOrWhiteSpace(_model.PaymentReference)) { _notice = "Enter the transaction reference for your manual transfer."; return; }
-            if (!_model.PaymentTransferredAt.HasValue) { _notice = "Select the transfer date and time."; return; }
-            if (_receiptFile is null) { _notice = "Upload your payment receipt screenshot or PDF before placing the order."; return; }
+            if (string.IsNullOrWhiteSpace(_transferLocal)) { _notice = "Select the transfer date and time."; return; }
+            if (ReceiptUpload.Check(_receiptFile) is { } problem) { _notice = problem; return; }
         }
+        if (_submitting) return;
         _submitting = true; _notice = null;
         try
         {
-            var order = await Api.PostAsync<CheckoutData, OrderDetails>("api/orders/checkout", _model);
-            if (order is null) throw new InvalidOperationException("The order response was empty.");
-            if (!string.Equals(_model.PaymentMethod, "COD", StringComparison.OrdinalIgnoreCase) && _receiptFile is not null)
+            var shownTotal = _quote?.TotalAmount;
+            await RefreshQuoteAsync();
+            if (_quote is null) { _notice = _quoteError; return; }
+            if (shownTotal != _quote.TotalAmount)
             {
-                using var content = new MultipartFormDataContent();
-                var stream = _receiptFile.OpenReadStream(5 * 1024 * 1024);
-                var fileContent = new StreamContent(stream);
-                if (!string.IsNullOrWhiteSpace(_receiptFile.ContentType)) fileContent.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue(_receiptFile.ContentType);
-                content.Add(fileContent, "receipt", _receiptFile.Name);
-                content.Add(new StringContent(_model.PaymentReference ?? string.Empty), "paymentReference");
-                if (_model.PaymentTransferredAt.HasValue) content.Add(new StringContent(_model.PaymentTransferredAt.Value.ToString("o")), "paymentTransferredAt");
-                order = await Api.PostMultipartAsync<OrderDetails>($"api/orders/{order.Id}/payment-receipt", content) ?? order;
+                _notice = $"The total is {PaymentDisplay.Money(_quote.TotalAmount)}. Check it, then place your order.";
+                return;
             }
-            Navigation.NavigateTo($"/order-confirmation/{order.Id}");
+
+            _model.ExpectedTotal = _quote.TotalAmount;
+            if (isTransfer)
+            {
+                _model.PaymentTransferredAt = await JS.InvokeAsync<DateTime?>("rabbent.localInputToUtc", _transferLocal);
+                if (_model.PaymentTransferredAt is null) { _notice = "Select the transfer date and time."; return; }
+            }
+            else { _model.PaymentReference = null; _model.PaymentTransferredAt = null; }
+
+            var order = await Api.PostAsync<CheckoutData, OrderDetails>("api/orders/checkout", _model)
+                ?? throw new InvalidOperationException("The order response was empty.");
+            var uploadFailed = false;
+            if (isTransfer)
+            {
+                // The order is saved from here on, so a failed upload continues on its page instead of retrying checkout.
+                try { await ReceiptUpload.SendAsync(Api, order.Id, _receiptFile!, _model.PaymentReference!, _model.PaymentTransferredAt); }
+                catch (Exception) { uploadFailed = true; }
+            }
+            Navigation.NavigateTo($"/order-confirmation/{order.Id}{(uploadFailed ? "?upload=failed" : string.Empty)}");
         }
         catch (Exception ex) { _notice = ex is ApiException ? ex.Message : "We could not place the order. Please try again."; }
         finally { _submitting = false; }
@@ -190,7 +242,7 @@ else
         if (!string.IsNullOrWhiteSpace(postalCode)) _model.PostalCode = postalCode;
         if (!string.IsNullOrWhiteSpace(country)) _model.Country = country;
         _mapMessage = $"Location pinned: {latitude:F5}, {longitude:F5}. Verify the address details.";
-        return InvokeAsync(StateHasChanged);
+        return InvokeAsync(async () => { await RefreshQuoteAsync(); StateHasChanged(); });
     }
 
     public async ValueTask DisposeAsync()

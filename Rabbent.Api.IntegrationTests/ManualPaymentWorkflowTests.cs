@@ -96,7 +96,7 @@ public sealed class ManualPaymentWorkflowTests
             });
 
             Assert.Equal(PaymentMethods.JazzCash, order.PaymentMethod);
-            Assert.Equal(PaymentStatuses.AwaitingVerification, order.PaymentStatus);
+            Assert.Equal(PaymentStatuses.AwaitingReceipt, order.PaymentStatus);
             Assert.Equal(reference, order.PaymentReference);
             Assert.False(order.HasPaymentReceipt);
             Assert.Equal(100, order.TotalAmount);
@@ -104,11 +104,11 @@ public sealed class ManualPaymentWorkflowTests
             await Assert.ThrowsAsync<ApiException>(() => orderService.UpdateStatusAsync(order.Id, OrderStatus.Processing));
             await Assert.ThrowsAsync<ApiException>(() => paymentService.VerifyPaymentAsync(admin.Id, "Test Admin", order.Id, null));
 
-            var invalidReceipt = CreateFile("not a receipt", "receipt.txt", "text/plain");
+            var invalidReceipt = CreateFile("not a receipt"u8.ToArray(), "receipt.txt", "text/plain");
             var invalidError = await Assert.ThrowsAsync<ApiException>(() => paymentService.SubmitReceiptAsync(customer.Id, order.Id, invalidReceipt, null, null));
             Assert.Equal(StatusCodes.Status400BadRequest, invalidError.StatusCode);
 
-            var receipt = CreateFile("fake-png-content", "receipt.png", "image/png");
+            var receipt = CreateFile(TestReceipts.Png(), "receipt.png", "image/png");
             var submitted = await paymentService.SubmitReceiptAsync(customer.Id, order.Id, receipt, null, null);
             Assert.True(submitted.HasPaymentReceipt);
             Assert.Equal("receipt.png", submitted.PaymentReceiptOriginalName);
@@ -150,9 +150,8 @@ public sealed class ManualPaymentWorkflowTests
         }
     }
 
-    private static IFormFile CreateFile(string content, string fileName, string contentType)
+    private static IFormFile CreateFile(byte[] bytes, string fileName, string contentType)
     {
-        var bytes = System.Text.Encoding.UTF8.GetBytes(content);
         return new FormFile(new MemoryStream(bytes), 0, bytes.Length, "receipt", fileName)
         {
             Headers = new HeaderDictionary(),

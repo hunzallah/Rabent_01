@@ -12,8 +12,8 @@ else if (_error is not null) { <ErrorMessage Title="Orders unavailable" Message=
 else if (_orders.Count == 0) { <EmptyState Title="No orders yet" Description="Your next favourite piece is waiting in the collection."><a class="rb-btn rb-btn--primary" href="/shop">Explore the collection</a></EmptyState> }
 else
 {
-    <div class="rb-table-wrap"><table class="rb-table"><thead><tr><th>Order</th><th>Date</th><th>Pieces</th><th>Status</th><th>Total</th><th></th></tr></thead><tbody>
-        @foreach (var order in _orders) { <tr><td>@order.OrderNumber</td><td>@order.CreatedAt.ToLocalTime().ToString("dd MMM yyyy")</td><td>@order.ItemCount</td><td><span class="rb-badge">@order.Status</span></td><td>Rs @order.TotalAmount.ToString("N0")</td><td><a href="/order-confirmation/@order.Id">View</a></td></tr> }
+    <div class="rb-table-wrap"><table class="rb-table"><thead><tr><th>Order</th><th>Date</th><th>Pieces</th><th>Status</th><th>Payment</th><th>Total</th><th></th></tr></thead><tbody>
+        @foreach (var order in _orders) { <tr><td>@order.OrderNumber</td><td>@order.CreatedAt.ToLocalTime().ToString("dd MMM yyyy")</td><td>@order.ItemCount</td><td><span class="rb-badge">@order.Status</span></td><td>@order.PaymentMethod · @PaymentDisplay.Label(order.PaymentStatus)@if (order.PaymentStatus == "Rejected" && !string.IsNullOrWhiteSpace(order.PaymentRejectionReason)) { <br /><span class="rb-text-muted">@order.PaymentRejectionReason</span> }</td><td>@PaymentDisplay.Money(order.TotalAmount)</td><td><a href="/order-confirmation/@order.Id">@(PaymentDisplay.AcceptsReceipt(order) && order.PaymentStatus != "AwaitingVerification" ? "Submit receipt" : "View")</a></td></tr> }
     </tbody></table></div>
 }
 @code {

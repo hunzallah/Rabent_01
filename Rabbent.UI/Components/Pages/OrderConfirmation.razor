@@ -10,17 +10,24 @@ else if (_busy) { <LoadingIndicator Label="Loading order" /> }
 else if (_error is not null) { <ErrorMessage Title="Order unavailable" Message="@_error" /> }
 else if (_order is not null)
 {
-    <div class="rb-page-header"><div><p class="rb-eyebrow">Thank you for choosing RABBENT</p><h1>Order placed</h1><p>Order @_order.OrderNumber Â· @_order.CreatedAt.ToLocalTime().ToString("dd MMM yyyy")</p></div><span class="rb-badge">@_order.Status</span></div>
-    <div class="rb-commerce-layout"><section class="rb-card"><h2>Pieces in your order</h2>@foreach (var item in _order.Items) { <div class="rb-order-line"><div><strong>@item.ProductName</strong><p>@item.Size Â· @item.Color Â· Qty @item.Quantity</p></div><strong>Rs @item.LineTotal.ToString("N0")</strong></div> }<h2>Delivering to</h2><p>@_order.ShippingFullName Â· @_order.ShippingPhone</p><p>@_order.ShippingAddressLine1 @_order.ShippingAddressLine2<br />@_order.ShippingCity, @_order.ShippingCountry</p><p>Payment: @_order.PaymentMethod (@_order.PaymentStatus)</p>@if(!string.IsNullOrWhiteSpace(_order.PaymentReference)){<p>Reference: @_order.PaymentReference</p>}@if(!string.IsNullOrWhiteSpace(_order.PaymentRejectionReason)){<p class="rb-feedback">Payment issue: @_order.PaymentRejectionReason</p>}@if(string.Equals(_order.PaymentStatus,"AwaitingVerification",StringComparison.OrdinalIgnoreCase)){<p class="rb-feedback" role="status">Your transfer proof was received and is awaiting admin verification. Your order will not be marked paid until verified.</p>}</section><aside class="rb-card rb-order-summary"><h2>Summary</h2><p><span>Subtotal</span><strong>Rs @_order.Subtotal.ToString("N0")</strong></p><p><span>Delivery</span><strong>Rs @_order.DeliveryFee.ToString("N0")</strong></p><p><span>Discount</span><strong>âˆ’ Rs @_order.DiscountAmount.ToString("N0")</strong></p><hr /><p><strong>Total</strong><strong>Rs @_order.TotalAmount.ToString("N0")</strong></p></aside></div>
+    <div class="rb-page-header"><div><p class="rb-eyebrow">Thank you for choosing RABBENT</p><h1>Order placed</h1><p>Order @_order.OrderNumber · @_order.CreatedAt.ToLocalTime().ToString("dd MMM yyyy")</p></div><span class="rb-badge">@_order.Status</span></div>
+    <div class="rb-commerce-layout"><section class="rb-card"><h2>Pieces in your order</h2>@foreach (var item in _order.Items) { <div class="rb-order-line"><div><strong>@item.ProductName</strong><p>@item.Size · @item.Color · Qty @item.Quantity</p></div><strong>Rs @item.LineTotal.ToString("N0")</strong></div> }<h2>Delivering to</h2><p>@_order.ShippingFullName · @_order.ShippingPhone</p><p>@_order.ShippingAddressLine1 @_order.ShippingAddressLine2<br />@_order.ShippingCity, @_order.ShippingCountry</p><h2>Payment</h2><p>@_order.PaymentMethod · <strong id="payment-status">@PaymentDisplay.Label(_order.PaymentStatus)</strong></p>@if (!string.IsNullOrWhiteSpace(_order.PaymentReference)) { <p>Reference: @_order.PaymentReference</p> }
+        @if (_order.Status == "Cancelled") { }
+        else if (_order.PaymentStatus == "AwaitingReceipt") { <ErrorMessage Title="@(Upload == "failed" ? "Your order is saved, but the receipt was not received" : "We have not received your receipt yet")" Message="Submit it below so we can confirm your payment." /> }
+        else if (_order.PaymentStatus == "AwaitingVerification") { <p class="rb-feedback" role="status">We received your receipt and will check it soon. Your payment is not confirmed yet.</p> }
+        else if (_order.PaymentStatus == "Rejected") { <ErrorMessage Title="Your payment was rejected" Message="@($"Reason: {_order.PaymentRejectionReason?.TrimEnd('.')}. You can correct the details and submit a new receipt below.")" /> }
+        else if (_order.PaymentStatus == "Verified") { <p class="rb-feedback" role="status">Your payment is verified. Thank you.</p> }</section><aside class="rb-card rb-order-summary"><h2>Summary</h2><p><span>Subtotal</span><strong>@PaymentDisplay.Money(_order.Subtotal)</strong></p><p><span>Delivery</span><strong>@PaymentDisplay.Money(_order.DeliveryFee)</strong></p><p><span>Discount</span><strong>− @PaymentDisplay.Money(_order.DiscountAmount)</strong></p><hr /><p><strong>Total</strong><strong>@PaymentDisplay.Money(_order.TotalAmount)</strong></p></aside></div>
+    @if (PaymentDisplay.AcceptsReceipt(_order)) { <ReceiptForm @key="(_order.Id, _order.PaymentReceiptOriginalName, _order.PaymentStatus)" Order="_order" OnSubmitted="updated => _order = updated" /> }
     @if (string.Equals(_order.Status, "Pending", StringComparison.OrdinalIgnoreCase))
     {
-        <button class="rb-btn rb-btn--danger" @onclick="CancelAsync" disabled="@_cancelling">@(_cancelling ? "Cancellingâ€¦" : "Cancel order")</button>
+        <button class="rb-btn rb-btn--danger" @onclick="CancelAsync" disabled="@_cancelling">@(_cancelling ? "Cancelling…" : "Cancel order")</button>
         @if (_cancelNotice is not null) { <p class="rb-feedback" role="status">@_cancelNotice</p> }
     }
     <a class="rb-btn rb-btn--primary" href="/orders">View all orders</a>
 }
 @code {
     [Parameter] public int Id { get; set; }
+    [SupplyParameterFromQuery] public string? Upload { get; set; }
     private OrderDetails? _order;
     private bool _busy = true;
     private string? _error;

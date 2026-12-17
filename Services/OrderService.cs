@@ -1,5 +1,6 @@
 using System.Data;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 using Rabbent.Api.Data;
 using Rabbent.Api.DTOs;
 using Rabbent.Api.Helpers;
@@ -10,9 +11,10 @@ namespace Rabbent.Api.Services;
 
 public interface IOrderService
 {
+    Task<OrderQuoteDto> QuoteAsync(int userId, OrderQuoteRequest request);
     Task<OrderDto> CheckoutAsync(int userId, CheckoutRequest request);
     Task<OrderDto> CancelOrderAsync(int userId, int orderId, string? reason, bool isAdmin);
-    Task<OrderDto> UpdateStatusAsync(int orderId, OrderStatus status, string? reason = null);
+    Task<OrderDto> UpdateStatusAsync(int orderId, OrderStatus status, string? reason = null, int? actorUserId = null, string? actorName = null);
     Task DeleteOrderAsync(int orderId);
 }
 
@@ -29,7 +31,62 @@ public class OrderService : IOrderService
         _orderFactory = orderFactory;
     }
 
+    public async Task<OrderQuoteDto> QuoteAsync(int userId, OrderQuoteRequest request)
+    {
+        var subtotal = PriceCart(await LoadCartAsync(userId));
+
+        var city = request.City?.Trim();
+        if (request.AddressId.HasValue)
+        {
+            city = await _db.Addresses.AsNoTracking()
+                .Where(a => a.Id == request.AddressId.Value && a.UserId == userId)
+                .Select(a => a.City)
+                .FirstOrDefaultAsync()
+                ?? throw new ApiException(StatusCodes.Status404NotFound, "Delivery address not found.");
+        }
+
+        if (string.IsNullOrWhiteSpace(city))
+            throw new ApiException(StatusCodes.Status400BadRequest, "Enter the delivery city to see the total.");
+
+        var location = await ResolveDeliveryLocationAsync(request.DeliveryLocationId, city);
+        var (_, discount) = await ResolveCouponAsync(request.CouponCode, subtotal);
+        var deliveryFee = location?.DeliveryFee ?? 0;
+
+        return new OrderQuoteDto
+        {
+            Subtotal = subtotal,
+            DeliveryFee = deliveryFee,
+            DiscountAmount = discount,
+            TotalAmount = subtotal + deliveryFee - discount,
+            DeliveryLocationId = location?.Id,
+            DeliveryLocationName = location?.Name
+        };
+    }
+
     public async Task<OrderDto> CheckoutAsync(int userId, CheckoutRequest request)
+    {
+        // Simultaneous checkouts can deadlock on the serializable range locks. SQL Server has fully rolled
+        // back the losing attempt, so it is safe to run it again from the start.
+        const int maxAttempts = 4;
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                return await CheckoutOnceAsync(userId, request);
+            }
+            catch (Exception ex) when (SqlErrors.IsUniqueViolation(ex, PaymentRules.ReferenceIndexName))
+            {
+                throw new ApiException(StatusCodes.Status409Conflict, PaymentRules.DuplicateReferenceMessage);
+            }
+            catch (Exception ex) when (attempt < maxAttempts && SqlErrors.IsDeadlock(ex))
+            {
+                _db.ChangeTracker.Clear();
+                await Task.Delay(Random.Shared.Next(20, 80) * attempt);
+            }
+        }
+    }
+
+    private async Task<OrderDto> CheckoutOnceAsync(int userId, CheckoutRequest request)
     {
         var user = await _db.Users.FirstOrDefaultAsync(u => u.Id == userId);
         if (user == null || !user.IsActive)
@@ -43,71 +100,33 @@ public class OrderService : IOrderService
             throw new ApiException(StatusCodes.Status400BadRequest, "Selected payment method is not supported. Use COD, JazzCash, or Easypaisa.");
         }
 
+        string? paymentReference = null;
+        DateTime? paymentSubmittedAt = null;
         if (PaymentMethods.IsManualTransfer(paymentMethod))
         {
             var setting = await _db.PaymentSettings.AsNoTracking().FirstOrDefaultAsync(x => x.PaymentMethod == paymentMethod);
-            if (setting is null || !setting.IsEnabled || string.IsNullOrWhiteSpace(setting.AccountNumber))
+            if (setting is null || !PaymentRules.IsAvailable(setting))
                 throw new ApiException(StatusCodes.Status400BadRequest, $"{paymentMethod} is not currently available. Please choose another payment method.");
-            if (string.IsNullOrWhiteSpace(request.PaymentReference))
-                throw new ApiException(StatusCodes.Status400BadRequest, "Transaction reference is required for manual transfer payments.");
-            if (!request.PaymentTransferredAt.HasValue)
-                throw new ApiException(StatusCodes.Status400BadRequest, "Transaction date/time is required for manual transfer payments.");
+            paymentReference = PaymentRules.CleanReference(request.PaymentReference);
+            paymentSubmittedAt = request.PaymentTransferredAt?.ToUniversalTime()
+                ?? throw new ApiException(StatusCodes.Status400BadRequest, "Transaction date/time is required for manual transfer payments.");
+
+            // Friendly early answer; the unique index is what guarantees it under concurrency.
+            var referenceKey = PaymentRules.ReferenceKey(paymentMethod, paymentReference);
+            if (await _db.Orders.AsNoTracking().AnyAsync(o => o.PaymentReferenceKey == referenceKey))
+                throw new ApiException(StatusCodes.Status409Conflict, PaymentRules.DuplicateReferenceMessage);
         }
 
+        // The receipt is uploaded after the order exists, so a transfer starts without one.
         var paymentStatus = paymentMethod == PaymentMethods.CashOnDelivery
             ? PaymentStatuses.AwaitingCollection
-            : PaymentStatuses.AwaitingVerification;
-        var paymentReference = string.IsNullOrWhiteSpace(request.PaymentReference) ? null : request.PaymentReference.Trim();
-        var paymentSubmittedAt = request.PaymentTransferredAt?.ToUniversalTime();
-
-        if (PaymentMethods.IsManualTransfer(paymentMethod) && paymentReference is not null)
-        {
-            var duplicate = await _db.Orders.AsNoTracking().AnyAsync(o =>
-                o.PaymentMethod == paymentMethod &&
-                o.PaymentReference == paymentReference &&
-                o.PaymentStatus != PaymentStatuses.Rejected &&
-                o.Status != OrderStatus.Cancelled);
-            if (duplicate)
-                throw new ApiException(StatusCodes.Status409Conflict, "This transaction reference has already been submitted. Please use a different reference or contact support.");
-        }
+            : PaymentStatuses.AwaitingReceipt;
 
         await using var transaction = await _db.Database.BeginTransactionAsync(IsolationLevel.Serializable);
         try
         {
-            var cartItems = await _db.CartItems
-                .Include(c => c.ProductVariant)
-                .ThenInclude(v => v!.Product)
-                .ThenInclude(p => p!.Category)
-                .Include(c => c.ProductVariant)
-                .ThenInclude(v => v!.Inventory)
-                .Where(c => c.UserId == userId)
-                .ToListAsync();
-
-            if (cartItems.Count == 0)
-            {
-                throw new ApiException(StatusCodes.Status400BadRequest, "Your cart is empty.");
-            }
-
-            decimal subtotal = 0;
-            foreach (var item in cartItems)
-            {
-                var variant = item.ProductVariant;
-                if (variant == null || !variant.IsActive || variant.Product == null || !variant.Product.IsActive || variant.Product.Category?.IsActive != true)
-                {
-                    throw new ApiException(StatusCodes.Status400BadRequest, "One or more items in your cart are no longer available.");
-                }
-
-                var stock = variant.Inventory?.Quantity ?? 0;
-                if (item.Quantity > stock)
-                {
-                    throw new ApiException(StatusCodes.Status400BadRequest,
-                        $"Insufficient stock for {variant.Product.Name} ({variant.Size}/{variant.Color}). Available: {stock}.");
-                }
-
-                subtotal += DtoMapper.EffectivePrice(variant.Product) * item.Quantity;
-            }
-
-            subtotal = Math.Round(subtotal, 2);
+            var cartItems = await LoadCartAsync(userId);
+            var subtotal = PriceCart(cartItems);
 
             string fullName;
             string phone;
@@ -182,45 +201,20 @@ public class OrderService : IOrderService
                         IsDefault = isDefault
                     };
                     _db.Addresses.Add(address);
+                    // The order stores the address id, so it must exist first; a failed checkout rolls it back.
+                    await _db.SaveChangesAsync();
                 }
             }
 
-            DeliveryLocation? location = null;
-            if (request.DeliveryLocationId.HasValue)
-            {
-                location = await _db.DeliveryLocations
-                    .FirstOrDefaultAsync(d => d.Id == request.DeliveryLocationId.Value && d.IsActive);
-
-                if (location == null)
-                {
-                    throw new ApiException(StatusCodes.Status400BadRequest, "The selected delivery location is not available.");
-                }
-                if (!string.Equals(location.City.Trim(), city.Trim(), StringComparison.OrdinalIgnoreCase))
-                    throw new ApiException(StatusCodes.Status400BadRequest, "The selected delivery area does not match the shipping address city.");
-            }
-            else
-            {
-                var locations = await _db.DeliveryLocations.Where(d => d.IsActive).ToListAsync();
-                location = locations.FirstOrDefault(d => string.Equals(d.City, city, StringComparison.OrdinalIgnoreCase));
-                if (locations.Count > 0 && location is null)
-                    throw new ApiException(StatusCodes.Status400BadRequest, "Delivery is not currently available in the address city.");
-            }
-
-            Coupon? coupon = null;
-            decimal discountAmount = 0;
-            if (!string.IsNullOrWhiteSpace(request.CouponCode))
-            {
-                var couponResult = await _couponService.ValidateAsync(request.CouponCode, subtotal);
-                if (!couponResult.IsValid)
-                {
-                    throw new ApiException(StatusCodes.Status400BadRequest, couponResult.Message);
-                }
-
-                coupon = couponResult.Coupon;
-                discountAmount = couponResult.DiscountAmount;
-            }
-
+            var location = await ResolveDeliveryLocationAsync(request.DeliveryLocationId, city);
+            var (coupon, discountAmount) = await ResolveCouponAsync(request.CouponCode, subtotal);
             var deliveryFee = location?.DeliveryFee ?? 0;
+
+            var total = subtotal + deliveryFee - discountAmount;
+            if (request.ExpectedTotal.HasValue && request.ExpectedTotal.Value != total)
+                throw new ApiException(StatusCodes.Status409Conflict,
+                    $"The order total is now Rs {total:N2}. Review the updated total before placing the order.");
+
             var orderNumber = await GenerateOrderNumberAsync();
 
             var order = _orderFactory.CreateOrder(
@@ -280,7 +274,7 @@ public class OrderService : IOrderService
         }
         catch
         {
-            await transaction.RollbackAsync();
+            await RollbackQuietlyAsync(transaction);
             throw;
         }
     }
@@ -319,6 +313,7 @@ public class OrderService : IOrderService
 
             order.Status = OrderStatus.Cancelled;
             order.CancellationReason = reason?.Trim();
+            ClosePaymentOnCancel(order, userId, isAdmin ? "Admin" : order.CustomerName);
             order.UpdatedAt = DateTime.UtcNow;
 
             await _db.SaveChangesAsync();
@@ -328,12 +323,12 @@ public class OrderService : IOrderService
         }
         catch
         {
-            await transaction.RollbackAsync();
+            await RollbackQuietlyAsync(transaction);
             throw;
         }
     }
 
-    public async Task<OrderDto> UpdateStatusAsync(int orderId, OrderStatus status, string? reason = null)
+    public async Task<OrderDto> UpdateStatusAsync(int orderId, OrderStatus status, string? reason = null, int? actorUserId = null, string? actorName = null)
     {
         await using var transaction = await _db.Database.BeginTransactionAsync(IsolationLevel.Serializable);
         try
@@ -363,12 +358,22 @@ public class OrderService : IOrderService
                 await RestoreInventoryAsync(order);
                 await DecreaseCouponUsageAsync(order);
                 order.CancellationReason = string.IsNullOrWhiteSpace(reason) ? "Cancelled by admin." : reason.Trim();
+                ClosePaymentOnCancel(order, actorUserId, actorName ?? "Admin");
             }
 
             if (status is OrderStatus.Processing or OrderStatus.Shipped or OrderStatus.Delivered)
             {
                 if (PaymentMethods.IsManualTransfer(order.PaymentMethod) && order.PaymentStatus != PaymentStatuses.Verified)
                     throw new ApiException(StatusCodes.Status409Conflict, "Manual transfer payment must be verified before this order can move forward.");
+            }
+
+            if (status == OrderStatus.Delivered && order.PaymentMethod == PaymentMethods.CashOnDelivery &&
+                order.PaymentStatus == PaymentStatuses.AwaitingCollection)
+            {
+                var oldPaymentStatus = order.PaymentStatus;
+                order.PaymentStatus = PaymentStatuses.Collected;
+                order.PaymentCollectedAt = DateTime.UtcNow;
+                _db.OrderPaymentAudits.Add(PaymentRules.Audit(order, actorUserId, actorName ?? "Admin", "CashCollected", oldPaymentStatus, null));
             }
 
             order.Status = status;
@@ -381,7 +386,7 @@ public class OrderService : IOrderService
         }
         catch
         {
-            await transaction.RollbackAsync();
+            await RollbackQuietlyAsync(transaction);
             throw;
         }
     }
@@ -403,15 +408,103 @@ public class OrderService : IOrderService
             if (order.Status != OrderStatus.Cancelled)
                 throw new ApiException(StatusCodes.Status409Conflict, "Cancel the order before deleting it so inventory and coupon usage are reconciled.");
 
+            if (order.PaymentStatus == PaymentStatuses.Verified)
+                throw new ApiException(StatusCodes.Status409Conflict, "This order has a verified payment and must be kept as a financial record.");
+
             _db.Orders.Remove(order);
             await _db.SaveChangesAsync();
             await transaction.CommitAsync();
         }
         catch
         {
-            await transaction.RollbackAsync();
+            await RollbackQuietlyAsync(transaction);
             throw;
         }
+    }
+
+    private Task<List<CartItem>> LoadCartAsync(int userId) => _db.CartItems
+        .Include(c => c.ProductVariant)
+        .ThenInclude(v => v!.Product)
+        .ThenInclude(p => p!.Category)
+        .Include(c => c.ProductVariant)
+        .ThenInclude(v => v!.Inventory)
+        .Where(c => c.UserId == userId)
+        .ToListAsync();
+
+    private static decimal PriceCart(List<CartItem> cartItems)
+    {
+        if (cartItems.Count == 0)
+        {
+            throw new ApiException(StatusCodes.Status400BadRequest, "Your cart is empty.");
+        }
+
+        decimal subtotal = 0;
+        foreach (var item in cartItems)
+        {
+            var variant = item.ProductVariant;
+            if (variant == null || !variant.IsActive || variant.Product == null || !variant.Product.IsActive || variant.Product.Category?.IsActive != true)
+            {
+                throw new ApiException(StatusCodes.Status400BadRequest, "One or more items in your cart are no longer available.");
+            }
+
+            var stock = variant.Inventory?.Quantity ?? 0;
+            if (item.Quantity > stock)
+            {
+                throw new ApiException(StatusCodes.Status400BadRequest,
+                    $"Insufficient stock for {variant.Product.Name} ({variant.Size}/{variant.Color}). Available: {stock}.");
+            }
+
+            subtotal += DtoMapper.EffectivePrice(variant.Product) * item.Quantity;
+        }
+
+        return Math.Round(subtotal, 2);
+    }
+
+    private async Task<DeliveryLocation?> ResolveDeliveryLocationAsync(int? deliveryLocationId, string city)
+    {
+        if (deliveryLocationId.HasValue)
+        {
+            var selected = await _db.DeliveryLocations
+                .FirstOrDefaultAsync(d => d.Id == deliveryLocationId.Value && d.IsActive)
+                ?? throw new ApiException(StatusCodes.Status400BadRequest, "The selected delivery location is not available.");
+            if (!string.Equals(selected.City.Trim(), city.Trim(), StringComparison.OrdinalIgnoreCase))
+                throw new ApiException(StatusCodes.Status400BadRequest, "The selected delivery area does not match the shipping address city.");
+            return selected;
+        }
+
+        var locations = await _db.DeliveryLocations.Where(d => d.IsActive).OrderBy(d => d.Id).ToListAsync();
+        var match = locations.FirstOrDefault(d => string.Equals(d.City.Trim(), city.Trim(), StringComparison.OrdinalIgnoreCase));
+        if (locations.Count > 0 && match is null)
+            throw new ApiException(StatusCodes.Status400BadRequest, "Delivery is not currently available in the address city.");
+        return match;
+    }
+
+    private async Task<(Coupon? Coupon, decimal Discount)> ResolveCouponAsync(string? code, decimal subtotal)
+    {
+        if (string.IsNullOrWhiteSpace(code)) return (null, 0);
+        var result = await _couponService.ValidateAsync(code, subtotal);
+        if (!result.IsValid) throw new ApiException(StatusCodes.Status400BadRequest, result.Message);
+        return (result.Coupon, result.DiscountAmount);
+    }
+
+    /// <summary>
+    /// Closes an unpaid payment and frees its reference so the customer can reorder with the same transfer.
+    /// Confirmed money stays Verified and keeps its reference claimed.
+    /// </summary>
+    private void ClosePaymentOnCancel(Order order, int? actorUserId, string actorName)
+    {
+        if (order.PaymentStatus is PaymentStatuses.Verified or PaymentStatuses.Collected) return;
+        var oldStatus = order.PaymentStatus;
+        order.PaymentStatus = PaymentStatuses.Cancelled;
+        order.PaymentReferenceKey = null;
+        _db.OrderPaymentAudits.Add(PaymentRules.Audit(order, actorUserId, actorName, "OrderCancelled", oldStatus, order.CancellationReason));
+    }
+
+    private static async Task RollbackQuietlyAsync(IDbContextTransaction transaction)
+    {
+        // A deadlock victim's transaction is already gone; a rollback error must not hide the original one.
+        try { await transaction.RollbackAsync(); }
+        catch (InvalidOperationException) { }
     }
 
     private async Task RestoreInventoryAsync(Order order)

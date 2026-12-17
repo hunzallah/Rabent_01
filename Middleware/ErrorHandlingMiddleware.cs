@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
+using Rabbent.Api.Helpers;
 
 namespace Rabbent.Api.Middleware;
 
@@ -38,6 +39,8 @@ public class ErrorHandlingMiddleware
         var statusCode = exception switch
         {
             ApiException api => api.StatusCode,
+            BadHttpRequestException badRequest => badRequest.StatusCode,
+            _ when SqlErrors.IsDeadlock(exception) => StatusCodes.Status409Conflict,
             UnauthorizedAccessException => StatusCodes.Status401Unauthorized,
             KeyNotFoundException => StatusCodes.Status404NotFound,
             DbUpdateConcurrencyException => StatusCodes.Status409Conflict,
@@ -50,6 +53,9 @@ public class ErrorHandlingMiddleware
         var message = exception switch
         {
             ApiException api => api.Message,
+            BadHttpRequestException { StatusCode: StatusCodes.Status413PayloadTooLarge } => "The upload is too large.",
+            BadHttpRequestException => "The request is not valid.",
+            _ when SqlErrors.IsDeadlock(exception) => "The store is busy with another change. Please try again.",
             UnauthorizedAccessException => exception.Message,
             KeyNotFoundException => exception.Message,
             DbUpdateConcurrencyException => "The record changed while this request was being processed. Reload and try again.",

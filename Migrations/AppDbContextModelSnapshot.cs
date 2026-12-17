@@ -392,6 +392,9 @@ namespace Rabbent.Api.Migrations
                         .HasMaxLength(40)
                         .HasColumnType("nvarchar(40)");
 
+                    b.Property<DateTime?>("PaymentCollectedAt")
+                        .HasColumnType("datetime2");
+
                     b.Property<string>("PaymentMethod")
                         .IsRequired()
                         .HasMaxLength(20)
@@ -415,6 +418,10 @@ namespace Rabbent.Api.Migrations
                     b.Property<string>("PaymentReference")
                         .HasMaxLength(80)
                         .HasColumnType("nvarchar(80)");
+
+                    b.Property<string>("PaymentReferenceKey")
+                        .HasMaxLength(120)
+                        .HasColumnType("nvarchar(120)");
 
                     b.Property<DateTime?>("PaymentRejectedAt")
                         .HasColumnType("datetime2");
@@ -440,6 +447,12 @@ namespace Rabbent.Api.Migrations
 
                     b.Property<int?>("PaymentVerifiedByUserId")
                         .HasColumnType("int");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
 
                     b.Property<string>("ShippingAddressLine1")
                         .IsRequired()
@@ -509,6 +522,11 @@ namespace Rabbent.Api.Migrations
                         .IsUnique();
 
                     b.HasIndex("PaymentReference");
+
+                    b.HasIndex("PaymentReferenceKey")
+                        .IsUnique()
+                        .HasDatabaseName("IX_Orders_PaymentReferenceKey")
+                        .HasFilter("[PaymentReferenceKey] IS NOT NULL");
 
                     b.HasIndex("PaymentVerifiedByUserId");
 

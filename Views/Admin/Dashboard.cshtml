@@ -8,7 +8,7 @@
 <div id="dashboardError"></div>
 
 <div class="stat-grid" id="statGrid">
-    <div class="stat-card"><div class="stat-card__label">Total revenue</div><div class="stat-card__value skeleton" style="height:36px;width:70%"></div></div>
+    <div class="stat-card"><div class="stat-card__label">Received revenue</div><div class="stat-card__value skeleton" style="height:36px;width:70%"></div></div>
     <div class="stat-card"><div class="stat-card__label">Total orders</div><div class="stat-card__value skeleton" style="height:36px;width:50%"></div></div>
     <div class="stat-card"><div class="stat-card__label">Customers</div><div class="stat-card__value skeleton" style="height:36px;width:40%"></div></div>
     <div class="stat-card"><div class="stat-card__label">Low stock</div><div class="stat-card__value skeleton" style="height:36px;width:40%"></div></div>
@@ -18,7 +18,7 @@
     <div class="col-lg-8">
         <div class="admin-card h-100">
             <div class="admin-card__head">
-                <h2>Revenue · last 7 days</h2>
+                <h2>Received revenue · last 7 days</h2>
                 <span class="text-xs text-muted-soft" id="revenueRange"></span>
             </div>
             <div class="admin-card__body">
@@ -83,7 +83,7 @@
                     var d = await Rab.api("/api/admin/dashboard");
 
                     document.getElementById("statGrid").innerHTML =
-                        statCard("Total revenue", Rab.money(d.totalRevenue), "Today " + Rab.money(d.todayRevenue) + " · this month " + Rab.money(d.monthRevenue), "bi-currency-dollar") +
+                        statCard("Received revenue", Rab.money(d.totalRevenue), "Today " + Rab.money(d.todayRevenue) + " · this month " + Rab.money(d.monthRevenue), "bi-currency-dollar") +
                         statCard("Total orders", d.totalOrders, d.pendingOrders + " pending · " + d.deliveredOrders + " delivered", "bi-receipt") +
                         statCard("Customers", d.totalCustomers, d.totalProducts + " products · " + d.totalCategories + " categories", "bi-people") +
                         statCard("Low stock variants", d.lowStockVariants, "Avg. order " + Rab.money(d.averageOrderValue), "bi-exclamation-triangle");

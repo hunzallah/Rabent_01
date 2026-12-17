@@ -10,12 +10,6 @@ namespace Rabbent.Api.Services;
 
 public class PaymentService : IPaymentService
 {
-    private static readonly HashSet<string> AllowedContentTypes = new(StringComparer.OrdinalIgnoreCase)
-    {
-        "image/jpeg", "image/png", "image/webp", "application/pdf"
-    };
-    private const long MaxReceiptBytes = 5 * 1024 * 1024;
-
     private readonly AppDbContext _db;
     private readonly IWebHostEnvironment _env;
 
@@ -27,7 +21,7 @@ public class PaymentService : IPaymentService
 
     public async Task<PaymentSettingsDto> GetPublicSettingsAsync()
     {
-        var settings = await EnsureSettingsAsync();
+        var settings = await LoadSettingsAsync();
         return new PaymentSettingsDto
         {
             Methods = settings
@@ -39,7 +33,7 @@ public class PaymentService : IPaymentService
 
     public async Task<PaymentSettingsDto> GetAdminSettingsAsync()
     {
-        var settings = await EnsureSettingsAsync();
+        var settings = await LoadSettingsAsync();
         return new PaymentSettingsDto { Methods = settings.Select(ToAdminDto).ToList() };
     }
 
@@ -49,91 +43,78 @@ public class PaymentService : IPaymentService
         if (method is null || !PaymentMethods.IsManualTransfer(method))
             throw new ApiException(StatusCodes.Status400BadRequest, "Only JazzCash or Easypaisa settings can be updated.");
 
-        var settings = await EnsureSettingsAsync();
-        var setting = settings.First(s => s.PaymentMethod == method);
-        if (request.IsEnabled && string.IsNullOrWhiteSpace(request.AccountNumber))
-            throw new ApiException(StatusCodes.Status400BadRequest, "Account number is required before enabling a manual payment method.");
+        var setting = (await LoadSettingsAsync()).First(s => s.PaymentMethod == method);
         setting.IsEnabled = request.IsEnabled;
-        setting.AccountHolderName = string.IsNullOrWhiteSpace(request.AccountHolderName) ? null : request.AccountHolderName.Trim();
-        setting.AccountNumber = string.IsNullOrWhiteSpace(request.AccountNumber) ? null : request.AccountNumber.Trim();
-        setting.Instructions = string.IsNullOrWhiteSpace(request.Instructions) ? null : request.Instructions.Trim();
+        setting.AccountHolderName = Clean(request.AccountHolderName);
+        setting.AccountNumber = Clean(request.AccountNumber);
+        setting.Instructions = Clean(request.Instructions);
+        if (setting.IsEnabled && !PaymentRules.IsConfigured(setting))
+            throw new ApiException(StatusCodes.Status400BadRequest, "Account holder name and account number are required before enabling a manual payment method.");
         setting.UpdatedAt = DateTime.UtcNow;
+        if (setting.Id == 0) _db.PaymentSettings.Add(setting);
         await _db.SaveChangesAsync();
         return ToAdminDto(setting);
     }
 
-    public async Task<OrderDto> SubmitReceiptAsync(int userId, int orderId, IFormFile file, string? reference, DateTime? transferredAt)
+    public async Task<OrderDto> SubmitReceiptAsync(int userId, int orderId, IFormFile? file, string? reference, DateTime? transferredAt)
     {
-        if (file is null || file.Length == 0) throw new ApiException(StatusCodes.Status400BadRequest, "A receipt file is required.");
-        if (file.Length > MaxReceiptBytes) throw new ApiException(StatusCodes.Status400BadRequest, "Receipt file is too large (max 5 MB).");
-        if (!AllowedContentTypes.Contains(file.ContentType)) throw new ApiException(StatusCodes.Status400BadRequest, "Receipt must be a JPG, PNG, WEBP image, or PDF.");
-
-        var order = await _db.Orders.FirstOrDefaultAsync(o => o.Id == orderId && o.UserId == userId);
+        var order = await _db.Orders.Include(o => o.Items).Include(o => o.DeliveryLocation)
+            .FirstOrDefaultAsync(o => o.Id == orderId && o.UserId == userId);
         if (order is null) throw new ApiException(StatusCodes.Status404NotFound, "Order not found.");
         if (!PaymentMethods.IsManualTransfer(order.PaymentMethod)) throw new ApiException(StatusCodes.Status400BadRequest, "Receipt upload is only available for manual transfer payments.");
-        if (order.PaymentStatus == PaymentStatuses.Verified) throw new ApiException(StatusCodes.Status409Conflict, "This payment has already been verified.");
         if (order.Status == OrderStatus.Cancelled) throw new ApiException(StatusCodes.Status409Conflict, "Cannot upload a receipt for a cancelled order.");
+        if (order.PaymentStatus == PaymentStatuses.Verified) throw new ApiException(StatusCodes.Status409Conflict, "This payment has already been verified.");
+        if (order.PaymentStatus is not (PaymentStatuses.AwaitingReceipt or PaymentStatuses.AwaitingVerification or PaymentStatuses.Rejected))
+            throw new ApiException(StatusCodes.Status409Conflict, "This payment no longer accepts a receipt.");
 
-        var cleanRef = string.IsNullOrWhiteSpace(reference) ? order.PaymentReference : reference.Trim();
-        if (string.IsNullOrWhiteSpace(cleanRef)) throw new ApiException(StatusCodes.Status400BadRequest, "Transaction reference is required.");
+        var receipt = await ReceiptFileValidator.ValidateAsync(file);
+        var cleanReference = PaymentRules.CleanReference(string.IsNullOrWhiteSpace(reference) ? order.PaymentReference : reference);
         if (transferredAt is null && order.PaymentSubmittedAt is null) throw new ApiException(StatusCodes.Status400BadRequest, "Transaction date/time is required.");
 
-        var duplicate = await _db.Orders.AsNoTracking().AnyAsync(o =>
-            o.Id != order.Id &&
-            o.PaymentMethod == order.PaymentMethod &&
-            o.PaymentReference == cleanRef &&
-            o.PaymentStatus != PaymentStatuses.Rejected &&
-            o.Status != OrderStatus.Cancelled);
-        if (duplicate)
-            throw new ApiException(StatusCodes.Status409Conflict, "This transaction reference has already been submitted. Please use a different reference or contact support.");
+        var referenceKey = PaymentRules.ReferenceKey(order.PaymentMethod, cleanReference);
+        await EnsureReferenceIsFreeAsync(order.Id, referenceKey);
 
         var uploadsRoot = GetReceiptsRoot();
         Directory.CreateDirectory(uploadsRoot);
-        var ext = Path.GetExtension(file.FileName);
-        if (string.IsNullOrWhiteSpace(ext)) ext = file.ContentType switch { "image/jpeg" => ".jpg", "image/png" => ".png", "image/webp" => ".webp", "application/pdf" => ".pdf", _ => ".bin" };
-        var storedName = $"{order.OrderNumber}-{Guid.NewGuid():N}{ext.ToLowerInvariant()}";
-        var fullPath = Path.Combine(uploadsRoot, storedName);
+        var storedName = $"{order.OrderNumber}-{Guid.NewGuid():N}{receipt.Extension}";
+        var newPath = Path.Combine(uploadsRoot, storedName);
+        var previousName = order.PaymentReceiptPath;
 
-        await using (var stream = new FileStream(fullPath, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+        try
         {
-            await file.CopyToAsync(stream);
+            await using (var stream = new FileStream(newPath, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+                await file!.CopyToAsync(stream);
+
+            var oldStatus = order.PaymentStatus;
+            order.PaymentReference = cleanReference;
+            order.PaymentReferenceKey = referenceKey;
+            order.PaymentSubmittedAt = transferredAt?.ToUniversalTime() ?? order.PaymentSubmittedAt;
+            order.PaymentReceiptPath = storedName;
+            order.PaymentReceiptContentType = receipt.ContentType;
+            order.PaymentReceiptOriginalName = receipt.OriginalName;
+            order.PaymentReceiptSizeBytes = file.Length;
+            order.PaymentStatus = PaymentStatuses.AwaitingVerification;
+            order.PaymentRejectedAt = null;
+            order.PaymentRejectionReason = null;
+            order.PaymentVerifiedAt = null;
+            order.PaymentVerifiedByUserId = null;
+            order.PaymentVerifiedByName = null;
+            order.UpdatedAt = DateTime.UtcNow;
+            _db.OrderPaymentAudits.Add(PaymentRules.Audit(order, userId, order.CustomerName, "ReceiptSubmitted", oldStatus, $"Reference: {cleanReference}"));
+            await SavePaymentAsync();
+        }
+        catch
+        {
+            // The stored order still points at the previous receipt, so only the unused new file is removed.
+            TryDelete(newPath);
+            throw;
         }
 
-        // delete old file after new file saved
-        if (!string.IsNullOrWhiteSpace(order.PaymentReceiptPath))
-        {
-            var oldPath = Path.Combine(uploadsRoot, Path.GetFileName(order.PaymentReceiptPath));
-            if (File.Exists(oldPath)) File.Delete(oldPath);
-        }
+        // The replacement is committed; only now may the previous file go.
+        if (!string.IsNullOrWhiteSpace(previousName))
+            TryDelete(Path.Combine(uploadsRoot, Path.GetFileName(previousName)));
 
-        var oldStatus = order.PaymentStatus;
-        order.PaymentReference = cleanRef;
-        order.PaymentSubmittedAt = transferredAt?.ToUniversalTime() ?? order.PaymentSubmittedAt;
-        order.PaymentReceiptPath = storedName;
-        order.PaymentReceiptContentType = file.ContentType;
-        order.PaymentReceiptOriginalName = Path.GetFileName(file.FileName);
-        order.PaymentReceiptSizeBytes = file.Length;
-        order.PaymentStatus = PaymentStatuses.AwaitingVerification;
-        order.PaymentRejectedAt = null;
-        order.PaymentRejectionReason = null;
-        order.PaymentVerifiedAt = null;
-        order.PaymentVerifiedByUserId = null;
-        order.PaymentVerifiedByName = null;
-        order.UpdatedAt = DateTime.UtcNow;
-        _db.OrderPaymentAudits.Add(new OrderPaymentAudit
-        {
-            OrderId = order.Id,
-            ActorUserId = userId,
-            ActorName = order.CustomerName,
-            Action = "ReceiptSubmitted",
-            OldPaymentStatus = oldStatus,
-            NewPaymentStatus = order.PaymentStatus,
-            Notes = $"Reference: {order.PaymentReference}"
-        });
-        await _db.SaveChangesAsync();
-
-        var dto = await _db.Orders.AsNoTracking().Include(o => o.Items).Include(o => o.DeliveryLocation).FirstAsync(o => o.Id == order.Id);
-        return DtoMapper.ToDto(dto);
+        return DtoMapper.ToDto(order);
     }
 
     public async Task<(byte[] Content, string ContentType, string FileName)> GetReceiptAsync(int actorUserId, bool isAdmin, int orderId)
@@ -150,12 +131,18 @@ public class PaymentService : IPaymentService
 
     public async Task<OrderDto> VerifyPaymentAsync(int adminUserId, string adminName, int orderId, string? notes)
     {
-        var order = await _db.Orders.Include(o => o.Items).Include(o => o.DeliveryLocation).FirstOrDefaultAsync(o => o.Id == orderId);
-        if (order is null) throw new ApiException(StatusCodes.Status404NotFound, "Order not found.");
-        EnsureManualAwaitingReview(order);
-        if (string.IsNullOrWhiteSpace(order.PaymentReceiptPath)) throw new ApiException(StatusCodes.Status400BadRequest, "A receipt must be uploaded before verification.");
+        var order = await LoadForReviewAsync(orderId);
+        if (order.PaymentStatus is not (PaymentStatuses.AwaitingVerification or PaymentStatuses.Rejected))
+            throw new ApiException(StatusCodes.Status409Conflict, "This payment is not awaiting verification.");
+        if (string.IsNullOrWhiteSpace(order.PaymentReceiptPath) || string.IsNullOrWhiteSpace(order.PaymentReference))
+            throw new ApiException(StatusCodes.Status400BadRequest, "A receipt must be uploaded before verification.");
+
+        // A rejection released the reference, so approving again has to win it back.
+        var referenceKey = PaymentRules.ReferenceKey(order.PaymentMethod, order.PaymentReference);
+        await EnsureReferenceIsFreeAsync(order.Id, referenceKey);
 
         var old = order.PaymentStatus;
+        order.PaymentReferenceKey = referenceKey;
         order.PaymentStatus = PaymentStatuses.Verified;
         order.PaymentVerifiedAt = DateTime.UtcNow;
         order.PaymentVerifiedByUserId = adminUserId;
@@ -165,78 +152,88 @@ public class PaymentService : IPaymentService
         if (order.Status == OrderStatus.Pending)
             order.Status = OrderStatus.Confirmed;
         order.UpdatedAt = DateTime.UtcNow;
-        _db.OrderPaymentAudits.Add(MakeAudit(order, adminUserId, adminName, "PaymentVerified", old, order.PaymentStatus, notes));
-        await _db.SaveChangesAsync();
+        _db.OrderPaymentAudits.Add(PaymentRules.Audit(order, adminUserId, adminName, "PaymentVerified", old, notes));
+        await SavePaymentAsync();
         return DtoMapper.ToDto(order);
     }
 
     public async Task<OrderDto> RejectPaymentAsync(int adminUserId, string adminName, int orderId, string reason)
     {
         if (string.IsNullOrWhiteSpace(reason)) throw new ApiException(StatusCodes.Status400BadRequest, "A rejection reason is required.");
-        var order = await _db.Orders.Include(o => o.Items).Include(o => o.DeliveryLocation).FirstOrDefaultAsync(o => o.Id == orderId);
-        if (order is null) throw new ApiException(StatusCodes.Status404NotFound, "Order not found.");
-        EnsureManualAwaitingReview(order);
+        var order = await LoadForReviewAsync(orderId);
+        if (order.PaymentStatus != PaymentStatuses.AwaitingVerification)
+            throw new ApiException(StatusCodes.Status409Conflict, "This payment is not awaiting verification.");
 
         var old = order.PaymentStatus;
         order.PaymentStatus = PaymentStatuses.Rejected;
+        order.PaymentReferenceKey = null;
         order.PaymentRejectedAt = DateTime.UtcNow;
         order.PaymentRejectionReason = reason.Trim();
         order.PaymentVerifiedAt = null;
         order.PaymentVerifiedByUserId = adminUserId;
         order.PaymentVerifiedByName = adminName;
         order.UpdatedAt = DateTime.UtcNow;
-        _db.OrderPaymentAudits.Add(MakeAudit(order, adminUserId, adminName, "PaymentRejected", old, order.PaymentStatus, reason));
-        await _db.SaveChangesAsync();
+        _db.OrderPaymentAudits.Add(PaymentRules.Audit(order, adminUserId, adminName, "PaymentRejected", old, reason));
+        await SavePaymentAsync();
         return DtoMapper.ToDto(order);
     }
 
-    private static void EnsureManualAwaitingReview(Order order)
+    private async Task<Order> LoadForReviewAsync(int orderId)
     {
+        var order = await _db.Orders.Include(o => o.Items).Include(o => o.DeliveryLocation).FirstOrDefaultAsync(o => o.Id == orderId);
+        if (order is null) throw new ApiException(StatusCodes.Status404NotFound, "Order not found.");
         if (!PaymentMethods.IsManualTransfer(order.PaymentMethod))
             throw new ApiException(StatusCodes.Status400BadRequest, "Payment verification only applies to JazzCash/Easypaisa manual transfers.");
-        if (order.PaymentStatus == PaymentStatuses.Verified)
-            throw new ApiException(StatusCodes.Status409Conflict, "This payment is already verified.");
         if (order.Status == OrderStatus.Cancelled)
             throw new ApiException(StatusCodes.Status409Conflict, "Cannot review payment for a cancelled order.");
-        if (order.PaymentStatus is not PaymentStatuses.AwaitingVerification and not PaymentStatuses.Rejected)
-            throw new ApiException(StatusCodes.Status409Conflict, "This payment is not awaiting verification.");
+        if (order.PaymentStatus == PaymentStatuses.Verified)
+            throw new ApiException(StatusCodes.Status409Conflict, "This payment is already verified.");
+        return order;
     }
 
-    private static OrderPaymentAudit MakeAudit(Order order, int adminUserId, string adminName, string action, string oldStatus, string newStatus, string? notes)
-        => new()
-        {
-            OrderId = order.Id,
-            ActorUserId = adminUserId,
-            ActorName = adminName,
-            Action = action,
-            OldPaymentStatus = oldStatus,
-            NewPaymentStatus = newStatus,
-            Notes = string.IsNullOrWhiteSpace(notes) ? null : notes.Trim()
-        };
-
-    private async Task<List<PaymentSetting>> EnsureSettingsAsync()
+    private async Task EnsureReferenceIsFreeAsync(int orderId, string referenceKey)
     {
-        var settings = await _db.PaymentSettings.OrderBy(x => x.PaymentMethod).ToListAsync();
-        var changed = false;
-        foreach (var method in new[] { PaymentMethods.CashOnDelivery, PaymentMethods.JazzCash, PaymentMethods.Easypaisa })
+        if (await _db.Orders.AsNoTracking().AnyAsync(o => o.Id != orderId && o.PaymentReferenceKey == referenceKey))
+            throw new ApiException(StatusCodes.Status409Conflict, PaymentRules.DuplicateReferenceMessage);
+    }
+
+    /// <summary>Saves one payment change; the row version and unique index refuse any competing change.</summary>
+    private async Task SavePaymentAsync()
+    {
+        try
         {
-            if (settings.Any(s => s.PaymentMethod == method)) continue;
-            settings.Add(new PaymentSetting
-            {
-                PaymentMethod = method,
-                IsEnabled = method == PaymentMethods.CashOnDelivery,
-                Instructions = method == PaymentMethods.CashOnDelivery ? "Pay with cash when your order is delivered." : "Transfer the exact order total to the account below, then submit the transaction reference and receipt screenshot.",
-                UpdatedAt = DateTime.UtcNow
-            });
-            changed = true;
-        }
-        if (changed)
-        {
-            _db.PaymentSettings.AddRange(settings.Where(s => s.Id == 0));
             await _db.SaveChangesAsync();
-            settings = await _db.PaymentSettings.OrderBy(x => x.PaymentMethod).ToListAsync();
         }
-        return settings;
+        catch (DbUpdateConcurrencyException)
+        {
+            throw new ApiException(StatusCodes.Status409Conflict, "This order changed while the payment was being processed. Reload and try again.");
+        }
+        catch (DbUpdateException ex) when (SqlErrors.IsUniqueViolation(ex, PaymentRules.ReferenceIndexName))
+        {
+            throw new ApiException(StatusCodes.Status409Conflict, PaymentRules.DuplicateReferenceMessage);
+        }
+    }
+
+    /// <summary>Stored settings plus unsaved defaults for methods never configured (manual methods start disabled).</summary>
+    private async Task<List<PaymentSetting>> LoadSettingsAsync()
+    {
+        var settings = await _db.PaymentSettings.ToListAsync();
+        return PaymentMethods.All.Select(method => settings.FirstOrDefault(s => s.PaymentMethod == method) ?? new PaymentSetting
+        {
+            PaymentMethod = method,
+            IsEnabled = method == PaymentMethods.CashOnDelivery,
+            Instructions = method == PaymentMethods.CashOnDelivery ? "Pay with cash when your order is delivered." : "Transfer the exact order total to this account, then submit the transaction reference and receipt screenshot."
+        }).ToList();
+    }
+
+    private static string? Clean(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+
+    private static void TryDelete(string path)
+    {
+        // A leftover file is harmless; failing to remove one must not fail a committed payment change.
+        try { File.Delete(path); }
+        catch (IOException) { }
+        catch (UnauthorizedAccessException) { }
     }
 
     private string GetReceiptsRoot()
@@ -248,18 +245,19 @@ public class PaymentService : IPaymentService
     private static ManualPaymentMethodDto ToPublicDto(PaymentSetting s) => new()
     {
         PaymentMethod = s.PaymentMethod,
-        IsEnabled = s.IsEnabled && !string.IsNullOrWhiteSpace(s.AccountNumber),
-        IsConfigured = !string.IsNullOrWhiteSpace(s.AccountNumber),
-        AccountHolderName = s.AccountHolderName,
-        AccountNumber = s.AccountNumber,
-        Instructions = s.Instructions
+        // Account details are published only while the method can actually be used.
+        IsEnabled = PaymentRules.IsAvailable(s),
+        IsConfigured = PaymentRules.IsConfigured(s),
+        AccountHolderName = PaymentRules.IsAvailable(s) ? s.AccountHolderName : null,
+        AccountNumber = PaymentRules.IsAvailable(s) ? s.AccountNumber : null,
+        Instructions = PaymentRules.IsAvailable(s) ? s.Instructions : null
     };
 
     private static ManualPaymentMethodDto ToAdminDto(PaymentSetting s) => new()
     {
         PaymentMethod = s.PaymentMethod,
         IsEnabled = s.IsEnabled,
-        IsConfigured = !string.IsNullOrWhiteSpace(s.AccountNumber),
+        IsConfigured = PaymentRules.IsConfigured(s),
         AccountHolderName = s.AccountHolderName,
         AccountNumber = s.AccountNumber,
         Instructions = s.Instructions

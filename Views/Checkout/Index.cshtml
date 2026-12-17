@@ -134,7 +134,8 @@
                     <div class="summary-row"><span>Subtotal</span><span id="coSubtotal">Rs 0</span></div>
                     <div class="summary-row"><span>Delivery</span><span id="coDelivery">Rs 0</span></div>
                     <div class="summary-row" id="discountRow" hidden><span>Discount</span><span class="text-success-soft" id="coDiscount">- Rs 0</span></div>
-                    <div class="summary-row total"><span>Total</span><span id="coTotal">Rs 0</span></div>
+                    <div class="summary-row total"><span>Total</span><span id="coTotal">-</span></div>
+                    <p class="text-xs text-muted-soft mb-0" id="quoteMessage" role="status"></p>
 
                     <button class="btn btn-ink w-100 mt-3" id="placeOrderBtn">Place order</button>
                     <p class="text-xs text-muted-soft mt-3 mb-0"><i class="bi bi-shield-check me-1"></i>By placing this order you agree to our terms.</p>
@@ -158,6 +159,8 @@
             var geocoder = null;
             var paymentMethods = [];
             var selectedPaymentMethod = "COD";
+            var quote = null;
+            var quoteVersion = 0;
 
             function useNewAddress() {
                 return selectedAddressId === null || selectedAddressId === "new";
@@ -195,6 +198,7 @@
                         input.closest(".address-option").classList.add("active");
                         document.getElementById("newAddressFields").hidden = !useNewAddress();
                         updateDeliveryEstimate();
+                        refreshQuote();
                     });
                 });
 
@@ -251,8 +255,9 @@
                 if (info.accountHolderName) lines.push("Account holder: " + Rab.escapeHtml(info.accountHolderName));
                 if (info.accountNumber) lines.push("Account number: " + Rab.escapeHtml(info.accountNumber));
                 document.getElementById("paymentInstructions").innerHTML = lines.join("<br>") || "Transfer the exact total shown below, then submit your reference and receipt.";
-                var total = Math.max(0, (cart ? cart.subtotal : 0) + (cart ? cart.deliveryFee : 0) - Number(window.__couponDiscount || 0));
-                document.getElementById("paymentAmountLine").textContent = "Transfer amount: " + Rab.money(total);
+                document.getElementById("paymentAmountLine").textContent = quote
+                    ? "Transfer amount: " + Rab.money(quote.totalAmount)
+                    : "Enter your delivery city to see the exact amount to transfer.";
                 if (!document.getElementById("paymentTransferredAt").value) {
                     var now = new Date(Date.now() - new Date().getTimezoneOffset() * 60000);
                     document.getElementById("paymentTransferredAt").value = now.toISOString().slice(0, 16);
@@ -311,23 +316,48 @@
             }
 
             function recalc() {
-                var subtotal = cart ? cart.subtotal : 0;
-                var delivery = cart ? cart.deliveryFee : 0;
-                var discount = Number(window.__couponDiscount || 0);
-                document.getElementById("coSubtotal").textContent = Rab.money(subtotal);
-                document.getElementById("coDelivery").textContent = delivery ? Rab.money(delivery) : "Free";
-                document.getElementById("coTotal").textContent = Rab.money(Math.max(0, subtotal + delivery - discount));
-                var row = document.getElementById("discountRow");
-                row.hidden = discount <= 0;
+                document.getElementById("coSubtotal").textContent = Rab.money(quote ? quote.subtotal : (cart ? cart.subtotal : 0));
+                document.getElementById("coDelivery").textContent = quote ? (quote.deliveryFee ? Rab.money(quote.deliveryFee) : "Free") : "Calculated from your city";
+                document.getElementById("coTotal").textContent = quote ? Rab.money(quote.totalAmount) : "-";
+                var discount = quote ? quote.discountAmount : 0;
+                document.getElementById("discountRow").hidden = discount <= 0;
                 document.getElementById("coDiscount").textContent = "- " + Rab.money(discount);
                 updateManualPaymentFields();
             }
+
+            // Every amount on this page comes from the server; nothing is added up here.
+            async function refreshQuote() {
+                var version = ++quoteVersion;
+                var result = null, message = "";
+                var city = document.getElementById("newCity").value.trim();
+                if (!cart || !cart.items || !cart.items.length) return null;
+                if (!useNewAddress() || city) {
+                    try {
+                        result = await Rab.api("/api/orders/quote", {
+                            method: "POST",
+                            body: {
+                                addressId: useNewAddress() ? null : Number(selectedAddressId),
+                                city: useNewAddress() ? city : null,
+                                deliveryLocationId: selectedLocationId ? Number(selectedLocationId) : null,
+                                couponCode: window.__couponCode || null
+                            }
+                        });
+                    } catch (e) { message = e.message; }
+                } else { message = "Enter your delivery city to see the total."; }
+                if (version !== quoteVersion) return quote;
+                quote = result;
+                document.getElementById("quoteMessage").textContent = message;
+                recalc();
+                return quote;
+            }
+            document.getElementById("newCity").addEventListener("change", refreshQuote);
 
             async function loadCart() {
                 try {
                     cart = await Rab.api("/api/cart" + (selectedLocationId ? "?deliveryLocationId=" + selectedLocationId : ""));
                     renderLines();
                     recalc();
+                    await refreshQuote();
                 } catch (e) {
                     document.getElementById("checkoutError").innerHTML = '<div class="alert-elegant error mb-3">' + Rab.escapeHtml(e.message) + "</div>";
                 }
@@ -343,6 +373,7 @@
                     }
                     renderAddresses();
                 } catch (e) { addresses = []; renderAddresses(); }
+                refreshQuote();
             }
 
             async function loadLocations() {
@@ -381,22 +412,20 @@
                         body: { code: code, orderAmount: cart ? cart.subtotal : 0 }
                     });
                     if (result.isValid) {
-                        window.__couponDiscount = result.discountAmount;
                         window.__couponCode = result.code || code;
                         msg.textContent = result.message || "Coupon applied.";
                         msg.className = "text-xs mb-2 text-success-soft";
                     } else {
-                        window.__couponDiscount = 0;
                         window.__couponCode = "";
                         msg.textContent = result.message || "This coupon is not valid.";
                         msg.className = "text-xs mb-2 text-sale";
                     }
-                    recalc();
+                    await refreshQuote();
                 } catch (e) {
-                    window.__couponDiscount = 0;
+                    window.__couponCode = "";
                     msg.textContent = e.message;
                     msg.className = "text-xs mb-2 text-sale";
-                    recalc();
+                    refreshQuote();
                 } finally {
                     btn.disabled = false;
                 }
@@ -554,6 +583,12 @@
                 btn.disabled = true;
                 btn.textContent = "Placing order…";
                 try {
+                    var shownTotal = quote ? quote.totalAmount : null;
+                    var latest = await refreshQuote();
+                    if (!latest) throw { message: document.getElementById("quoteMessage").textContent || "The total could not be calculated. Please try again." };
+                    if (latest.totalAmount !== shownTotal) throw { message: "The total is " + Rab.money(latest.totalAmount) + ". Check it, then place your order." };
+                    payload.expectedTotal = latest.totalAmount;
+                    var uploadFailed = false;
                     var order = await Rab.api("/api/orders/checkout", { method: "POST", body: payload });
                     if (manualMethod) {
                         btn.textContent = "Uploading receipt…";
@@ -561,11 +596,13 @@
                         receiptForm.append("receipt", receiptFile);
                         receiptForm.append("paymentReference", manualReference);
                         receiptForm.append("paymentTransferredAt", payload.paymentTransferredAt);
-                        order = await Rab.api("/api/orders/" + order.id + "/payment-receipt", { method: "POST", body: receiptForm });
+                        // The order is saved from here on, so a failed upload continues on its page instead of retrying checkout.
+                        try { await Rab.api("/api/orders/" + order.id + "/payment-receipt", { method: "POST", body: receiptForm }); }
+                        catch (uploadError) { uploadFailed = true; }
                     }
                     localStorage.removeItem("rabbent_location");
                     Rab.updateCartCount();
-                    window.location.href = "/order-confirmation/" + order.id;
+                    window.location.href = "/order-confirmation/" + order.id + (uploadFailed ? "?upload=failed" : "");
                 } catch (e) {
                     errorBox.innerHTML = '<div class="alert-elegant error mb-3">' + Rab.escapeHtml(e.message) + "</div>";
                     window.scrollTo({ top: 180, behavior: "smooth" });

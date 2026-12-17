@@ -22,10 +22,11 @@ else if (_busy) { <LoadingIndicator Label="@($"Loading {Title.ToLowerInvariant()
         <div class="rb-page-header"><div><p class="rb-eyebrow">Order review</p><h2>@_selectedOrder.OrderNumber</h2></div><button class="rb-icon-button" aria-label="Close order" @onclick="() => _selectedOrder = null">X</button></div>
         <p><strong>Customer:</strong> @_selectedOrder.ShippingFullName (@_selectedOrder.ShippingPhone)</p>
         <p><strong>Order status:</strong> @_selectedOrder.Status</p>
-        <p><strong>Payment:</strong> @_selectedOrder.PaymentMethod / @_selectedOrder.PaymentStatus</p>
+        <p><strong>Payment:</strong> @_selectedOrder.PaymentMethod / @PaymentDisplay.Label(_selectedOrder.PaymentStatus)</p>
+        <p><strong>Order total:</strong> @PaymentDisplay.Money(_selectedOrder.TotalAmount)</p>
         <p><strong>Reference:</strong> @(_selectedOrder.PaymentReference ?? "-")</p>
         <p><strong>Submitted:</strong> @(_selectedOrder.PaymentSubmittedAt?.ToLocalTime().ToString("g") ?? "-")</p>
-        <p><strong>Verified by:</strong> @(_selectedOrder.PaymentVerifiedByName ?? "-") @(_selectedOrder.PaymentVerifiedAt.HasValue ? _selectedOrder.PaymentVerifiedAt.Value.ToLocalTime().ToString("g") : "-")</p>
+        <p><strong>Reviewed by:</strong> @(_selectedOrder.PaymentVerifiedByName ?? "-") @((_selectedOrder.PaymentVerifiedAt ?? _selectedOrder.PaymentRejectedAt)?.ToLocalTime().ToString("g"))</p>
         @if (!string.IsNullOrWhiteSpace(_selectedOrder.PaymentRejectionReason)) { <p class="rb-feedback">Rejection reason: @_selectedOrder.PaymentRejectionReason</p> }
         @if (_selectedOrder.HasPaymentReceipt)
         {
@@ -39,12 +40,12 @@ else if (_busy) { <LoadingIndicator Label="@($"Loading {Title.ToLowerInvariant()
         {
             <p class="rb-text-muted">No receipt uploaded.</p>
         }
-        @if (!string.Equals(_selectedOrder.PaymentMethod, "COD", StringComparison.OrdinalIgnoreCase))
+        @if (_selectedOrder.HasPaymentReceipt && PaymentDisplay.AcceptsReceipt(_selectedOrder))
         {
             <div class="rb-field"><label>Admin note / rejection reason</label><input class="rb-input" value="@_paymentNote" @oninput="e => _paymentNote = e.Value?.ToString()" maxlength="600" /></div>
             <div class="rb-dialog__actions">
                 <button class="rb-btn rb-btn--primary" @onclick="VerifyPaymentAsync" disabled="@_saving">Approve payment</button>
-                <button class="rb-btn rb-btn--ghost" @onclick="RejectPaymentAsync" disabled="@_saving">Reject payment</button>
+                @if (_selectedOrder.PaymentStatus == "AwaitingVerification") { <button class="rb-btn rb-btn--ghost" @onclick="RejectPaymentAsync" disabled="@_saving">Reject payment</button> }
             </div>
         }
     </section>

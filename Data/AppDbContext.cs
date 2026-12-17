@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Rabbent.Api.Helpers;
 using Rabbent.Api.Models;
 
 namespace Rabbent.Api.Data;
@@ -25,6 +26,11 @@ public class AppDbContext : DbContext
     public DbSet<Banner> Banners => Set<Banner>();
     public DbSet<PaymentSetting> PaymentSettings => Set<PaymentSetting>();
     public DbSet<OrderPaymentAudit> OrderPaymentAudits => Set<OrderPaymentAudit>();
+
+    protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
+    {
+        configurationBuilder.Properties<DateTime>().HaveConversion<UtcDateTimeConverter>();
+    }
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -88,6 +94,10 @@ public class AppDbContext : DbContext
         {
             entity.HasIndex(x => x.OrderNumber).IsUnique();
             entity.HasIndex(x => x.PaymentReference);
+            entity.HasIndex(x => x.PaymentReferenceKey)
+                .IsUnique()
+                .HasDatabaseName(PaymentRules.ReferenceIndexName)
+                .HasFilter("[PaymentReferenceKey] IS NOT NULL");
             entity.Property(x => x.Status).HasConversion<string>().HasMaxLength(20);
             entity.Property(x => x.PaymentStatus).HasMaxLength(30);
             entity.Property(x => x.Subtotal).HasPrecision(18, 2);

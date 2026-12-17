@@ -1257,3 +1257,9 @@ img {
         padding: 22px;
     }
 }
+
+.rb-transfer { display: grid; gap: 8px; padding: 16px; border: 1px solid var(--rb-line); background: var(--rb-surface-3); }
+.rb-transfer p { display: flex; justify-content: space-between; gap: 12px; margin: 0; overflow-wrap: anywhere; }
+.rb-transfer__note { font-size: .86rem; white-space: pre-line; }
+.rb-payment-settings { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); align-items: start; gap: 24px; }
+.rb-receipt-form { margin: 24px 0; }

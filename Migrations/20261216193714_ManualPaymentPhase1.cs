@@ -66,7 +66,8 @@ namespace Rabbent.Api.Migrations
                 nullable: false,
                 defaultValue: "AwaitingCollection");
 
-            migrationBuilder.Sql("UPDATE [Orders] SET [PaymentStatus] = 'AwaitingCollection' WHERE [PaymentMethod] = 'COD' OR [PaymentMethod] IS NULL OR [PaymentMethod] = '';");
+            // EXEC defers name resolution: a generated script puts this in the same batch as the ALTER TABLE above.
+            migrationBuilder.Sql("EXEC(N'UPDATE [Orders] SET [PaymentStatus] = ''AwaitingCollection'' WHERE [PaymentMethod] = ''COD'' OR [PaymentMethod] IS NULL OR [PaymentMethod] = '''';');");
 
             migrationBuilder.AddColumn<DateTime>(
                 name: "PaymentSubmittedAt",

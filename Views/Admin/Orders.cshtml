@@ -121,7 +121,7 @@
                         '<div class="d-flex justify-content-between mb-3"><span class="text-muted-soft text-xs">' + Rab.formatDateTime(o.createdAt) + "</span>" + Rab.statusPill(o.status) + "</div>" +
                         '<div class="row g-3 mb-3">' +
                             '<div class="col-sm-6"><div class="text-xs text-muted-soft">Customer</div><strong>' + Rab.escapeHtml(o.customerName) + "</strong><br><span class=\"text-xs text-muted-soft\">" + Rab.escapeHtml(o.customerEmail) + "</span></div>" +
-                            '<div class="col-sm-6"><div class="text-xs text-muted-soft">Payment</div><strong>' + Rab.escapeHtml(o.paymentMethod) + "</strong><br><span class=\"text-xs text-muted-soft\">" + Rab.escapeHtml(o.deliveryLocationName || o.shippingCity) + "</span></div>" +
+                            '<div class="col-sm-6"><div class="text-xs text-muted-soft">Payment</div><strong>' + Rab.escapeHtml(o.paymentMethod) + " · " + Rab.escapeHtml(Rab.paymentLabel(o.paymentStatus)) + "</strong><br><span class=\"text-xs text-muted-soft\">" + Rab.escapeHtml(o.deliveryLocationName || o.shippingCity) + "</span></div>" +
                         "</div>" +
                         '<div class="mb-3">' + (o.items || []).map(function (i) {
                             return '<div class="order-line"><span>' + Rab.escapeHtml(i.productName) + ' <span class="text-muted-soft">' + Rab.escapeHtml(i.size) + "/" + Rab.escapeHtml(i.color) + " × " + i.quantity + "</span></span><strong>" + Rab.money(i.lineTotal) + "</strong></div>";

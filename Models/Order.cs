@@ -71,9 +71,17 @@ public class Order
     [MaxLength(80)]
     public string? PaymentReference { get; set; }
 
+    /// <summary>
+    /// Normalized method and reference while this order holds the claim on that transfer; null once released
+    /// by a rejection or an unpaid cancellation. Unique in the database.
+    /// </summary>
+    [MaxLength(120)]
+    public string? PaymentReferenceKey { get; set; }
+
     public DateTime? PaymentSubmittedAt { get; set; }
     public DateTime? PaymentVerifiedAt { get; set; }
     public DateTime? PaymentRejectedAt { get; set; }
+    public DateTime? PaymentCollectedAt { get; set; }
 
     public int? PaymentVerifiedByUserId { get; set; }
     public User? PaymentVerifiedByUser { get; set; }
@@ -105,6 +113,10 @@ public class Order
 
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
+
+    /// <summary>Concurrency token, so competing payment or status changes cannot overwrite each other.</summary>
+    [Timestamp]
+    public byte[] RowVersion { get; set; } = [];
 
     public ICollection<OrderItem> Items { get; set; } = new List<OrderItem>();
 }

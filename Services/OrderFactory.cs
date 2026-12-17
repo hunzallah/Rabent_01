@@ -1,4 +1,5 @@
-﻿using Rabbent.Api.Models;
+﻿using Rabbent.Api.Helpers;
+using Rabbent.Api.Models;
 
 namespace Rabbent.Api.Services;
 
@@ -56,6 +57,9 @@ public class OrderFactory : IOrderFactory
             PaymentMethod = paymentMethod,
             PaymentStatus = paymentStatus,
             PaymentReference = paymentReference,
+            PaymentReferenceKey = paymentReference is not null && PaymentMethods.IsManualTransfer(paymentMethod)
+                ? PaymentRules.ReferenceKey(paymentMethod, paymentReference)
+                : null,
             PaymentSubmittedAt = paymentSubmittedAt,
             Notes = notes,
             Status = OrderStatus.Pending,

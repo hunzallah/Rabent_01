@@ -118,6 +118,10 @@ public class OrderCard
     public string OrderNumber { get; set; } = string.Empty;
     public string CustomerName { get; set; } = string.Empty;
     public string Status { get; set; } = string.Empty;
+    public string PaymentMethod { get; set; } = string.Empty;
+    public string PaymentStatus { get; set; } = string.Empty;
+    public string? PaymentRejectionReason { get; set; }
+    public bool HasPaymentReceipt { get; set; }
     public decimal TotalAmount { get; set; }
     public int ItemCount { get; set; }
     public DateTime CreatedAt { get; set; }
@@ -197,20 +201,18 @@ public sealed class CheckoutData
     public string PaymentMethod { get; set; } = "COD";
     public string? PaymentReference { get; set; }
     public DateTime? PaymentTransferredAt { get; set; }
+    public decimal? ExpectedTotal { get; set; }
     public string? Notes { get; set; }
 }
 
 public sealed class OrderDetails : OrderCard
 {
-    public string PaymentMethod { get; set; } = string.Empty;
-    public string PaymentStatus { get; set; } = string.Empty;
     public string? PaymentReference { get; set; }
     public DateTime? PaymentSubmittedAt { get; set; }
     public DateTime? PaymentVerifiedAt { get; set; }
     public DateTime? PaymentRejectedAt { get; set; }
     public string? PaymentVerifiedByName { get; set; }
-    public string? PaymentRejectionReason { get; set; }
-    public bool HasPaymentReceipt { get; set; }
+    public DateTime? PaymentCollectedAt { get; set; }
     public string? PaymentReceiptOriginalName { get; set; }
     public decimal Subtotal { get; set; }
     public decimal DeliveryFee { get; set; }

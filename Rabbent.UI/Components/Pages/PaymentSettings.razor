@@ -1,0 +1,81 @@
+@page "/admin/payment-settings"
+@layout AdminLayout
+@attribute [Authorize(Roles = "Admin")]
+@inject IApiClient Api
+
+<PageTitle>Payment settings | RABBENT administration</PageTitle>
+
+<div class="rb-page-header"><div><p class="rb-eyebrow">Store management</p><h1>Payment settings</h1><p>Choose which manual transfers customers can use. Cash on delivery is always available.</p></div></div>
+
+@if (_busy) { <LoadingIndicator Label="Loading payment settings" /> }
+else if (_error is not null) { <ErrorMessage Title="Could not load payment settings" Message="@_error" OnRetry="LoadAsync" /> }
+else
+{
+    <div class="rb-payment-settings">
+        @foreach (var item in _items)
+        {
+            var id = item.Data.PaymentMethod.ToLowerInvariant();
+            <section class="rb-card rb-form" @key="item.Data.PaymentMethod" aria-labelledby="@($"{id}-title")">
+                <div class="rb-page-header"><h2 id="@($"{id}-title")">@item.Data.PaymentMethod</h2><span class="rb-badge @(item.Live ? "rb-badge--success" : "")">@(item.Live ? "Available at checkout" : "Off")</span></div>
+                <div class="rb-field"><label for="@($"{id}-holder")">Account holder name</label><input id="@($"{id}-holder")" class="rb-input" @bind="item.Data.AccountHolderName" maxlength="120" autocomplete="off" /></div>
+                <div class="rb-field"><label for="@($"{id}-number")">Wallet / account number</label><input id="@($"{id}-number")" class="rb-input" @bind="item.Data.AccountNumber" maxlength="80" autocomplete="off" /></div>
+                <div class="rb-field"><label for="@($"{id}-instructions")">Instructions for customers</label><textarea id="@($"{id}-instructions")" class="rb-textarea" @bind="item.Data.Instructions" maxlength="1000" rows="3"></textarea></div>
+                <label class="rb-check"><input id="@($"{id}-enabled")" type="checkbox" @bind="item.Data.IsEnabled" /> Offer @item.Data.PaymentMethod at checkout</label>
+                @if (item.Error is not null) { <ErrorMessage Title="Not saved" Message="@item.Error" /> }
+                @if (item.Notice is not null) { <p class="rb-feedback" role="status">@item.Notice</p> }
+                <button id="@($"{id}-save")" type="button" class="rb-btn rb-btn--primary" @onclick="() => SaveAsync(item)" disabled="@item.Saving">@(item.Saving ? "Saving..." : $"Save {item.Data.PaymentMethod}")</button>
+            </section>
+        }
+    </div>
+}
+
+@code {
+    private sealed class Item(ManualPaymentMethod data)
+    {
+        public ManualPaymentMethod Data { get; set; } = data;
+        public bool Live { get; set; } = data is { IsEnabled: true, IsConfigured: true };
+        public bool Saving { get; set; }
+        public string? Error { get; set; }
+        public string? Notice { get; set; }
+    }
+
+    private List<Item> _items = [];
+    private bool _busy = true;
+    private string? _error;
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        _busy = true; _error = null;
+        try
+        {
+            var settings = await Api.GetAsync<PaymentSettingsData>("api/payments/admin/settings");
+            _items = (settings?.Methods ?? []).Where(x => PaymentDisplay.IsTransfer(x.PaymentMethod)).Select(x => new Item(x)).ToList();
+        }
+        catch (Exception ex) { _error = ex is ApiException ? ex.Message : "Please check the API connection and try again."; }
+        finally { _busy = false; }
+    }
+
+    private async Task SaveAsync(Item item)
+    {
+        item.Error = item.Notice = null;
+        if (item.Data.IsEnabled && (string.IsNullOrWhiteSpace(item.Data.AccountHolderName) || string.IsNullOrWhiteSpace(item.Data.AccountNumber)))
+        {
+            item.Error = "Enter the account holder name and account number before offering this method.";
+            return;
+        }
+
+        item.Saving = true;
+        try
+        {
+            var saved = await Api.PutAsync<ManualPaymentMethod, ManualPaymentMethod>("api/payments/admin/settings", item.Data);
+            if (saved is null) return;
+            item.Data = saved;
+            item.Live = saved is { IsEnabled: true, IsConfigured: true };
+            item.Notice = item.Live ? "Saved. Customers can use this method now." : "Saved. This method is off at checkout.";
+        }
+        catch (Exception ex) { item.Error = ex is ApiException ? ex.Message : "The settings could not be saved. Please try again."; }
+        finally { item.Saving = false; }
+    }
+}

@@ -44,6 +44,12 @@ public class OrdersController : ControllerBase
         return StatusCode(StatusCodes.Status201Created, order);
     }
 
+    [HttpPost("quote")]
+    public async Task<IActionResult> Quote([FromBody] OrderQuoteRequest request)
+    {
+        return Ok(await _orderService.QuoteAsync(_currentUser.GetRequiredUserId(), request));
+    }
+
     [HttpGet]
     public async Task<IActionResult> GetMyOrders([FromQuery] string? status,
         [FromQuery] int page = 1, [FromQuery] int pageSize = 10)
@@ -107,11 +113,12 @@ public class OrdersController : ControllerBase
     }
 
     [HttpPost("{id:int}/payment-receipt")]
-    [RequestSizeLimit(5 * 1024 * 1024)]
-    public async Task<IActionResult> UploadReceipt(int id, [FromForm] IFormFile receipt, [FromForm] string? paymentReference, [FromForm] DateTime? paymentTransferredAt)
+    [Consumes("multipart/form-data")]
+    [RequestSizeLimit(6 * 1024 * 1024)] // 5 MB file limit plus multipart overhead; the service enforces the exact limit.
+    public async Task<IActionResult> UploadReceipt(int id, [FromForm] SubmitReceiptRequest request)
     {
         var userId = _currentUser.GetRequiredUserId();
-        var order = await _paymentService.SubmitReceiptAsync(userId, id, receipt, paymentReference, paymentTransferredAt);
+        var order = await _paymentService.SubmitReceiptAsync(userId, id, request.Receipt, request.PaymentReference, request.PaymentTransferredAt);
         return Ok(order);
     }
 
@@ -219,7 +226,8 @@ public class OrdersController : ControllerBase
     public async Task<IActionResult> AdminUpdateStatus(int id, [FromBody] UpdateOrderStatusRequest request)
     {
         var status = ParseStatus(request.Status, allowNull: false)!.Value;
-        var order = await _orderService.UpdateStatusAsync(id, status);
+        var order = await _orderService.UpdateStatusAsync(id, status,
+            actorUserId: _currentUser.GetRequiredUserId(), actorName: User.Identity?.Name);
         return Ok(order);
     }
 

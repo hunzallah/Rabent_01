@@ -248,6 +248,7 @@ public static class DtoMapper
             PaymentSubmittedAt = order.PaymentSubmittedAt,
             PaymentVerifiedAt = order.PaymentVerifiedAt,
             PaymentRejectedAt = order.PaymentRejectedAt,
+            PaymentCollectedAt = order.PaymentCollectedAt,
             PaymentVerifiedByName = order.PaymentVerifiedByName,
             PaymentRejectionReason = order.PaymentRejectionReason,
             HasPaymentReceipt = !string.IsNullOrWhiteSpace(order.PaymentReceiptPath),
@@ -287,6 +288,8 @@ public static class DtoMapper
             Status = order.Status.ToString(),
             PaymentMethod = order.PaymentMethod,
             PaymentStatus = order.PaymentStatus,
+            PaymentRejectionReason = order.PaymentRejectionReason,
+            HasPaymentReceipt = !string.IsNullOrWhiteSpace(order.PaymentReceiptPath),
             TotalAmount = order.TotalAmount,
             ItemCount = order.Items?.Sum(i => i.Quantity) ?? 0,
             CreatedAt = order.CreatedAt

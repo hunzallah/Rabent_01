@@ -70,7 +70,7 @@
                     <div class="summary-row"><span>Subtotal</span><span id="orderSubtotal">Rs 0</span></div>
                     <div class="summary-row"><span>Delivery</span><span id="orderDelivery">Rs 0</span></div>
                     <div class="summary-row" id="orderDiscountRow" hidden><span>Discount</span><span class="text-success-soft" id="orderDiscount">- Rs 0</span></div>
-                    <div class="summary-row total"><span>Total paid</span><span id="orderTotal">Rs 0</span></div>
+                    <div class="summary-row total"><span>Total</span><span id="orderTotal">Rs 0</span></div>
                     <a class="btn btn-ink w-100 mt-3" href="/shop">Continue shopping</a>
                     <a class="btn btn-outline-ink w-100 mt-2" href="/profile#orders">View my orders</a>
                 </div>
@@ -85,6 +85,7 @@
         (function () {
             var currentOrder = null;
             var manualMethods = [];
+            var uploadFailed = new URLSearchParams(window.location.search).get("upload") === "failed";
 
             function isManualPayment(method) {
                 return method === "JazzCash" || method === "Easypaisa";
@@ -150,7 +151,7 @@
                     form.append("paymentReference", reference);
                     form.append("paymentTransferredAt", new Date(transferredAt).toISOString());
                     await Rab.api("/api/orders/" + currentOrder.id + "/payment-receipt", { method: "POST", body: form });
-                    window.location.reload();
+                    window.location.href = "/order-confirmation/" + currentOrder.id;
                 } catch (e) {
                     errorBox.innerHTML = '<div class="alert-elegant error mb-3">' + Rab.escapeHtml(e.message) + "</div>";
                     btn.disabled = false;
@@ -167,11 +168,14 @@
                     document.getElementById("orderDate").textContent = Rab.formatDateTime(order.createdAt);
                     document.getElementById("orderLocation").textContent = order.deliveryLocationName || order.shippingCity;
                     document.getElementById("orderPaymentMethod").textContent = order.paymentMethod || "COD";
-                    document.getElementById("orderPaymentStatus").textContent = order.paymentStatus || "-";
+                    document.getElementById("orderPaymentStatus").textContent = Rab.paymentLabel(order.paymentStatus);
                     if (order.paymentReference) { document.getElementById("orderPaymentRefRow").hidden = false; document.getElementById("orderPaymentRef").textContent = order.paymentReference; }
                     var paymentNotice = document.getElementById('orderPaymentNotice');
                     if (order.paymentStatus === 'AwaitingCollection') { paymentNotice.hidden=false; paymentNotice.textContent='Pay in cash when your order arrives.'; }
-                    if (order.paymentStatus === 'AwaitingVerification') { paymentNotice.hidden=false; paymentNotice.textContent=order.hasPaymentReceipt ? 'Your transfer proof was received and is awaiting admin verification.' : 'Submit your transfer receipt below for admin verification.'; }
+                    if (order.paymentStatus === 'Collected') { paymentNotice.hidden=false; paymentNotice.className='alert-elegant info mt-3'; paymentNotice.textContent='Your cash payment was collected.'; }
+                    if (order.paymentStatus === 'AwaitingReceipt') { paymentNotice.hidden=false; paymentNotice.textContent=(uploadFailed ? 'Your order is saved, but the receipt was not received. ' : 'We have not received your receipt yet. ') + 'Submit it below so we can confirm your payment.'; }
+                    if (order.paymentStatus === 'AwaitingVerification') { paymentNotice.hidden=false; paymentNotice.textContent='We received your receipt and will check it soon. Your payment is not confirmed yet.'; }
+                    if (order.paymentStatus === 'Verified') { paymentNotice.hidden=false; paymentNotice.className='alert-elegant info mt-3'; paymentNotice.textContent='Your payment is verified. Thank you.'; }
                     if (order.paymentStatus === 'Rejected') { paymentNotice.hidden=false; paymentNotice.className='alert-elegant error mt-3'; paymentNotice.textContent='Payment was rejected: ' + (order.paymentRejectionReason || 'Please contact support. You can submit a corrected receipt below.'); }
                     renderManualReceiptCard(order);
                     document.getElementById("orderSubtotal").textContent = Rab.money(order.subtotal);

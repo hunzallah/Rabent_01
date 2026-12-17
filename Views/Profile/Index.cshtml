@@ -266,6 +266,9 @@
                             "</div>" +
                             '<div class="order-card__body">' +
                                 '<div class="line"><span class="text-muted-soft">' + o.itemCount + " item" + (o.itemCount === 1 ? "" : "s") + "</span><strong>" + Rab.money(o.totalAmount) + "</strong></div>" +
+                                '<div class="line"><span class="text-muted-soft">' + Rab.escapeHtml(o.paymentMethod) + "</span><span>" + Rab.escapeHtml(Rab.paymentLabel(o.paymentStatus)) + "</span></div>" +
+                                (o.paymentStatus === "Rejected" && o.paymentRejectionReason ? '<div class="text-xs text-sale">' + Rab.escapeHtml(o.paymentRejectionReason) + "</div>" : "") +
+                                (o.paymentStatus === "Rejected" || o.paymentStatus === "AwaitingReceipt" ? '<a class="text-xs" href="/order-confirmation/' + o.id + '">Submit receipt</a>' : "") +
                                 '<div class="d-flex gap-2 mt-2">' +
                                     '<button class="btn btn-sm btn-outline-ink" data-view="' + o.id + '">View details</button>' +
                                     (canCancel ? '<button class="btn btn-sm btn-danger-soft" data-cancel="' + o.id + '">Cancel order</button>' : "") +
