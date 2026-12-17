@@ -1,5 +1,7 @@
 # Payment correction report
 
+> Historical record. Current status: [FINAL_PROJECT_STATUS.md](FINAL_PROJECT_STATUS.md). Since then the API no longer upgrades an existing database at startup, and Swagger is off in production.
+
 Date: 18 December 2026. Baseline commit: `75afe5e`.
 
 The changes below are **committed** on `master`:

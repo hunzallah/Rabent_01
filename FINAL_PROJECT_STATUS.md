@@ -1,49 +1,49 @@
 # RABBENT project status
 
-Date: 18 December 2026. Where older status documents disagree with this one, use this one.
+Date: 18 December 2026. Where an older document disagrees with this one, use this one.
 
-## Summary
-
-The payment correction phase is complete, tested on disposable databases and committed. **The project is not ready for production**; the blockers are below.
-
-- Commit: `2b69af1ea166bebb133508a17f74495a4d939ac4` on `master`
-- Message: `Complete payment correction and migration preservation`
-- The working tree was clean after the commit.
-- The work includes garbled-character fixes on four pages: Checkout, Order Confirmation, Cart and MAUI Account.
-
-**`RabbentDb` has not yet been migrated.** Back it up before any normal API start, because the API applies both payment migrations at startup.
+**All requested features are built and tested locally. The shop is not live:** it needs your accounts, business details and a hosting decision.
 
 | Area | Status |
 |---|---|
-| Accounts, catalogue, cart, checkout | Implemented; registration, cart and checkout tested |
-| Cash on delivery | Implemented and tested |
-| JazzCash / Easypaisa manual transfer | Implemented and tested; off until you enter account details |
-| Receipt upload, replacement, review | Implemented and tested |
-| Admin payment settings | Implemented and tested in Blazor |
-| Revenue figures | Corrected and tested |
-| Swagger | Generates correctly |
-| MVC admin payment review | Not available; use the Blazor administration |
-| MAUI and Desktop apps | Build; not run in this phase |
-| Order slips and other roadmap features | Not started |
+| Accounts, catalogue, cart, wishlist, coupons, orders | Working |
+| Cash on delivery | Working |
+| JazzCash and Easypaisa manual transfer | Working; hidden until you enter account details |
+| WhatsApp support | Built; hidden until you set the number |
+| Product image upload and gallery | Working with local storage; Azure tested on an emulator only |
+| Delivery areas and charges | Working; enter your own prices |
+| Delivery map | Built; hidden until you add Geoapify keys. Typed addresses always work |
+| Security settings | Done in code; HTTPS depends on hosting |
+| MAUI and Desktop apps | Build; not run |
+| Deployment | Documented, not done |
 
-## Production blockers
+## What is needed from you
 
-1. **The migration has not been rehearsed on your real data.** It passed with representative test data; rehearse it on a restored copy before upgrading.
-2. **The API migrates its database at startup.** Back up first, and decide whether production should apply migrations as a separate step.
-3. **Real account details are not entered.** Add them in Payment settings and make one small real transfer per method.
-4. **Old demo passwords were shown on the login page.** The box is gone; change those passwords wherever the accounts exist.
-5. **Production hosting is not set up or tested:** HTTPS, secrets, allowed origins, and backups of both the database and receipt folder.
-6. **Swagger is public in every environment.** Restrict it in production.
+1. The WhatsApp support number.
+2. An Azure storage account, or a decision to use a server folder.
+3. A Geoapify account with two keys, if you want the map.
+4. Real JazzCash and Easypaisa holder names and numbers.
+5. Your delivery areas and charges.
+6. A hosting choice and domain names.
+7. A backup of `RabbentDb` and your approval to upgrade it.
+8. The real returns policy and shop wording to replace the placeholder text.
 
-## Recommended before launch
+**Until `RabbentDb` is upgraded, the new API version will not start with it.** It stops with an explanation and changes nothing.
 
-- Virus scanning for receipts.
-- A refund process for cancelled orders with verified payments.
-- Run the MAUI app end to end.
-- Update the older README and API documents.
+## Known limitations
 
-## Next step
+- Payment settings and receipt review exist only in the Blazor administration, not in the MVC one.
+- The MVC site keeps its login token in browser storage, which is weaker than the Blazor site's protected cookie. Prefer `Rabbent.Web` as the public shop.
+- A delivery area is matched by city name. Nothing checks that the map pin lies inside it.
+- Refunds are manual, and there is no "Refunded" status.
+- Banner and category pictures still use web addresses, not uploads.
+- Replacing an image in the list of a saved product takes effect when you save; deleting or choosing the main image takes effect at once.
 
-Back up `RabbentDb`, then rehearse the upgrade on a restored copy using `MIGRATION_DATA_PRESERVATION_REPORT.md`. Do not start the API normally before the backup exists.
+## Documents
 
-Details: `PAYMENT_CORRECTION_REPORT.md` and `PAYMENT_CORRECTION_TEST_REPORT.md`.
+- [PRODUCTION_CONFIGURATION.md](PRODUCTION_CONFIGURATION.md): settings, accounts, refunds
+- [DEPLOYMENT_GUIDE.md](DEPLOYMENT_GUIDE.md): hosting, first deployment, upgrades
+- [DATABASE_BACKUP_AND_RESTORE.md](DATABASE_BACKUP_AND_RESTORE.md)
+- [FINAL_TEST_REPORT.md](FINAL_TEST_REPORT.md)
+- [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md): how each part is built
+- History: `PAYMENT_CORRECTION_REPORT.md`, `PAYMENT_CORRECTION_TEST_REPORT.md`, `MIGRATION_DATA_PRESERVATION_REPORT.md`, `FINAL_ACCEPTANCE_REPORT.md`

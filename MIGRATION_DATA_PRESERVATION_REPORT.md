@@ -1,5 +1,7 @@
 # Migration data-preservation report
 
+> Historical record. Current status: [FINAL_PROJECT_STATUS.md](FINAL_PROJECT_STATUS.md). The results below remain valid. One further, purely additive migration was added later; see FINAL_TEST_REPORT.md.
+
 Date: 18 December 2026
 
 ## Result

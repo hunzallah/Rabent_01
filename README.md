@@ -25,7 +25,7 @@ The development API listens on `http://localhost:5151`. The Web host listens on 
 
 Development CORS origins are listed in `appsettings.Development.json`. Set `Cors:AllowedOrigins` explicitly for deployed browser clients. An empty list disables cross-origin browser access.
 
-Google Maps is optional. To enable the MVC checkout map, set `GoogleMaps:ApiKey` through API user-secrets. The shared Web/MAUI checkout reads `GoogleMaps:ApiKey` or `RABBENT_GOOGLE_MAPS_KEY`. The key is necessarily visible to browser/WebView clients; restrict it to the Maps JavaScript API, allowed Web referrers, MAUI WebView origins, and appropriate quotas. Checkout keeps editable street/city fields and browser geolocation as fallbacks when Maps or its key is unavailable.
+WhatsApp support, the delivery map and cloud image storage are optional and off until configured. See [PRODUCTION_CONFIGURATION.md](PRODUCTION_CONFIGURATION.md).
 
 For a host that cannot use the default ASP.NET Data Protection key-ring directory, set `RABBENT_DATA_PROTECTION_PATH` to a persistent, access-controlled directory. Use a protected shared key store for multi-instance production deployments.
 
@@ -38,7 +38,7 @@ dotnet run --project Rabbent.Api.csproj
 dotnet run --project Rabbent.Web/Rabbent.Web.csproj
 ```
 
-API startup applies EF migrations and seeds initial records. A first administrator is created only when no active administrator exists and `AdminSeed:Password` is configured. The default email is `admin@rabbent.com`, or set `AdminSeed:Email` to choose another. There are no source-controlled default administrator or demo-customer passwords. Existing administrator credentials are never reset by startup; change any pre-existing development defaults before deployment. Swagger is at `/swagger`.
+On a new, empty database the API creates the tables and, outside production, sample data. **It never upgrades an existing database by itself**: it stops and lists the pending migrations. Back up first, then follow [DEPLOYMENT_GUIDE.md](DEPLOYMENT_GUIDE.md). A first administrator is created only when no active administrator exists and `AdminSeed:Password` is configured. The default email is `admin@rabbent.com`, or set `AdminSeed:Email` to choose another. There are no source-controlled default administrator or demo-customer passwords. Existing administrator credentials are never reset by startup; change any pre-existing development defaults before deployment. Swagger is at `/swagger`, except in production.
 
 Build the full solution with:
 
@@ -48,7 +48,7 @@ dotnet build Rabbent.sln
 
 Windows MAUI stores the API token in SecureStorage and restores auth state through `RabbentMauiAuthenticationStateProvider`. Interactive MAUI sign-in/session-restore was not automated in this audit; only build/startup against an isolated API was verified.
 
-See [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md) for verified scope and [NEXT_STEPS.md](NEXT_STEPS.md) for remaining implementation work.
+Start with [FINAL_PROJECT_STATUS.md](FINAL_PROJECT_STATUS.md), which links to the other documents.
 
 ## Automated tests
 
@@ -66,7 +66,7 @@ The SQL Server integration suite is separate. Set `RABBENT_TEST_CONNECTION` to a
 dotnet test Rabbent.Api.IntegrationTests/Rabbent.Api.IntegrationTests.csproj
 ```
 
-The suite creates a fresh database named `Rabbent_AgentTests_<random-id>`, applies the real migrations, runs registration/login, address ownership/admin CRUD, cart/checkout/coupon/order/cancellation workflows, and drops only that generated database in `finally`. Never point it at production. In the final audit, the sandboxed run failed because its identity could not establish SSPI; the same test passed (1/1) outside the sandbox with the available local Windows identity. No existing database was changed.
+The suite creates databases named `Rabbent_PaymentTests_*` or `Rabbent_AgentTests_*`, applies the real migrations and deletes only those. Never point it at production. Results: [FINAL_TEST_REPORT.md](FINAL_TEST_REPORT.md).
 
 ## Route smoke check
 
@@ -76,4 +76,4 @@ With the Web host running, check shared page rendering and authentication redire
 .\scripts\Smoke-Web.ps1 -BaseUrl http://localhost:5070
 ```
 
-The script also exercises real SSR registration, login, logout, protected customer routes, role denial, and admin routes when the API and SQL Server are configured. To include the admin flow, pass `-AdminPassword <configured admin password>` (or set `RABBENT_WEB_ADMIN_PASSWORD`). Last verified on 2026-12-14 against an isolated SQL Server test DB (`WEB_SMOKE_PASS`); rerun after auth/UI changes. This script is not a full browser E2E suite.
+The script also exercises real SSR registration, login, logout, protected customer routes, role denial, and admin routes when the API and SQL Server are configured. To include the admin flow, pass `-AdminPassword <configured admin password>` (or set `RABBENT_WEB_ADMIN_PASSWORD`). Last run on 2026-12-14, before the current changes. This script is not a full browser E2E suite.

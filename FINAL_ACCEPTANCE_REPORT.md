@@ -1,5 +1,7 @@
 ﻿# RABBENT Final Acceptance Audit
 
+> Historical record. Current status: [FINAL_PROJECT_STATUS.md](FINAL_PROJECT_STATUS.md). Payments, the map, images and startup migrations have changed since this audit.
+
 Audit date: 2026-12-14  
 Repository: `C:\Users\RYZEN 5\Desktop\Rabent`
 

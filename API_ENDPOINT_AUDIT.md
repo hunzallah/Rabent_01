@@ -32,6 +32,11 @@ Audit date: 2026-12-14. This maps the existing `api/*` controller actions to the
 | `POST/PUT/DELETE /api/banners[/{id}]` | Admin | Full banner CRUD. |
 | `GET /api/delivery-locations[/{id}]` | Anonymous | Only active delivery areas visible unless Admin requests inactive data. |
 | `POST/PUT/DELETE /api/delivery-locations[/{id}]` | Admin | Full CRUD; order snapshots are detached safely on delete. Checkout verifies the selected area matches the shipping city and rejects cities outside configured coverage. |
+| `GET /api/store/settings` | Anonymous | WhatsApp and map settings for the shop; contains no server-side key. |
+| `GET /api/store/geocode/reverse`, `GET /api/store/geocode/search` | Authenticated | Address lookup through the server; rate limited. |
+| `POST /api/products/{id}/images`, `PUT/DELETE /api/products/{id}/images/{imageId}`, `PUT .../primary` | Admin | Up to 10 images; type, signature and size checked. |
+| `GET /media/products/{name}` | Anonymous | Serves uploaded product images. |
+| `GET /api/variants` | Admin | Variant list with search and paging. |
 | `GET /api/admin/dashboard`, `GET /api/admin/revenue` | Admin | Aggregate-only reporting. |
 | `GET/POST/PUT/DELETE /api/users[/{id}]` | Admin | Customer CRUD; self-deletion/self-demotion are blocked, and serializable checks prevent deactivating or deleting the last active administrator. |
 
